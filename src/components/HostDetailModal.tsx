@@ -9,7 +9,7 @@ import {
   Image,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { HostCharger } from '../types';
+import { HostCharger, formatPaisa } from '../types';
 import { THEME } from '../theme';
 
 interface HostDetailModalProps {
@@ -95,12 +95,12 @@ export const HostDetailModal: React.FC<HostDetailModalProps> = ({
               <View style={styles.specCard}>
                 <Ionicons name="pricetag-outline" size={20} color="#d97706" />
                 <Text style={styles.specHeading}>UNIT RATE</Text>
-                <Text style={styles.specData}>PKR {charger.ratePerKwh}/kWh</Text>
+                <Text style={styles.specData}>{formatPaisa(charger.ratePerKwhPaisa)}/kWh</Text>
               </View>
               <View style={styles.specCard}>
                 <Ionicons name="time-outline" size={20} color="#8b5cf6" />
                 <Text style={styles.specHeading}>IDLE FEE</Text>
-                <Text style={styles.specData}>PKR {charger.unattendedFee}/hr</Text>
+                <Text style={styles.specData}>{formatPaisa(charger.unattendedFeePaisa)}/hr</Text>
               </View>
             </View>
 

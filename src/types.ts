@@ -1,11 +1,38 @@
-export type UserRole = 'chargee' | 'host';
+/**
+ * Charge.pk Core Type Definitions
+ * Money represented as integer PAISA (1 PKR = 100 paisa) to avoid IEEE-754 float drift.
+ * All timestamps represented as ISO-8601 strings.
+ */
 
-export type ChargerConnectorType = 'Type 2' | 'CCS 2' | 'CHAdeMO' | '3-Pin UK/PK';
+export type UserRole = 'driver' | 'host';
+
+export type ChargerConnectorType = 'Type 2' | 'CCS 2' | 'CHAdeMO' | '3-Pin UK/PK' | 'GB/T';
+
+export type ChargerStatus =
+  | 'draft'
+  | 'submitted'
+  | 'in_review'
+  | 'approved'
+  | 'changes_requested'
+  | 'rejected'
+  | 'suspended';
+
+export type BookingStatus =
+  | 'pending'
+  | 'approved'
+  | 'rejected'
+  | 'cancelled'
+  | 'active'
+  | 'completed'
+  | 'disputed';
+
+export type PaymentMethodType = 'raast' | 'jazzcash' | 'easypaisa' | 'card';
 
 export interface HostCharger {
   id: string;
   name: string;
   hostName: string;
+  hostId: string;
   avatar: string;
   address: string;
   city: string;
@@ -14,26 +41,30 @@ export interface HostCharger {
   reviewCount: number;
   connectorType: ChargerConnectorType;
   powerKw: number;
-  ratePerKwh: number; // in PKR or currency unit
-  unattendedFee: number; // parking / idle fee per hour
+  ratePerKwhPaisa: number; // e.g. 6500 paisa = Rs. 65.00
+  unattendedFeePaisa: number; // e.g. 15000 paisa = Rs. 150.00 / hr
   available: boolean;
-  status: 'available' | 'busy' | 'scheduled';
-  description: string;
-  parkingInfo: string;
-  isVerified: boolean;
+  status: ChargerStatus;
   isSolarNetMetered?: boolean;
   solarPercentage?: number;
   powerGrid?: string;
-  acceptedPayments?: string[];
+  acceptedPayments: PaymentMethodType[];
   isM2MotorwayCorridor?: boolean;
+  amenities?: ('chai' | 'wifi' | 'prayer_room' | 'restroom')[];
+  description: string;
+  parkingInfo: string;
+  isVerified: boolean;
   coordinates: {
     lat: number;
     lng: number;
   };
+  createdAt: string; // ISO 8601
+  updatedAt: string; // ISO 8601
 }
 
 export interface EVVehicle {
   id: string;
+  userId: string;
   make: string;
   model: string;
   batteryKwh: number;
@@ -41,55 +72,55 @@ export interface EVVehicle {
   plateNumber: string;
   isDefault: boolean;
   estimatedRangeKm: number;
+  createdAt: string; // ISO 8601
 }
-
-export type BookingStatus =
-  | 'pending'
-  | 'approved'
-  | 'in-progress'
-  | 'completed'
-  | 'cancelled'
-  | 'rejected';
 
 export interface Booking {
   id: string;
   chargerId: string;
   chargerName: string;
+  hostId: string;
   hostName: string;
   address: string;
+  driverId: string;
   vehicleId: string;
   vehicleName: string;
-  date: string;
-  startTime: string;
+  date: string; // e.g. "Today" or "2026-11-17"
+  startTime: string; // ISO 8601 or HH:mm
   endTime: string;
   durationHours: number;
   estimatedKwh: number;
-  ratePerKwh: number;
-  totalCost: number;
+  ratePerKwhPaisa: number;
+  totalCostPaisa: number;
   status: BookingStatus;
+  paymentMethod: PaymentMethodType;
   isRecurring: boolean;
   recurringDays?: string[];
-  createdAt: string;
+  createdAt: string; // ISO 8601
+  updatedAt: string; // ISO 8601
 }
 
 export interface ChargingSession {
   id: string;
   bookingId?: string;
+  chargerId: string;
   chargerName: string;
   hostName: string;
+  driverId: string;
   vehicleName: string;
-  startedAt: string;
+  startedAt: string; // ISO 8601
   durationSeconds: number;
   energyKwh: number;
   targetKwh: number;
   currentPowerKw: number;
   batteryPercentage: number;
-  currentCost: number;
-  ratePerKwh: number;
+  currentCostPaisa: number;
+  ratePerKwhPaisa: number;
   solarPercentage?: number;
   powerGrid?: string;
   voltageVolts?: number;
   amperageAmps?: number;
+  gridFrequencyHz?: number;
   status: 'charging' | 'paused' | 'completed' | 'disputed';
 }
 
@@ -100,4 +131,39 @@ export interface NotificationItem {
   time: string;
   read: boolean;
   type: 'booking' | 'session' | 'payment' | 'system';
+  createdAt: string; // ISO 8601
+}
+
+export interface UserProfile {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  avatar?: string;
+  activeRole: UserRole;
+  raastId?: string;
+  bankIban?: string;
+  bankTitle?: string;
+  createdAt: string;
+}
+
+// ---------------------------------------------------------------------------
+// Currency / Money Utilities (Paisa <-> PKR)
+// ---------------------------------------------------------------------------
+
+export function paisaToPkr(paisa: number): number {
+  return +(paisa / 100).toFixed(2);
+}
+
+export function pkrToPaisa(pkr: number): number {
+  return Math.round(pkr * 100);
+}
+
+export function formatPaisa(paisa: number, includeCurrency = true): string {
+  const pkr = paisaToPkr(paisa);
+  const formatted = pkr.toLocaleString('en-PK', {
+    minimumFractionDigits: pkr % 1 === 0 ? 0 : 2,
+    maximumFractionDigits: 2,
+  });
+  return includeCurrency ? `₨ ${formatted}` : formatted;
 }

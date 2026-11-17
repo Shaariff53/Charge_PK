@@ -8,7 +8,7 @@ import {
   Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { ChargingSession } from '../types';
+import { ChargingSession, formatPaisa } from '../types';
 import { THEME } from '../theme';
 
 interface ChargingSessionScreenProps {
@@ -61,7 +61,7 @@ export const ChargingSessionScreen: React.FC<ChargingSessionScreenProps> = ({
     return `${hrs > 0 ? hrs + 'h ' : ''}${remMins}m ${secs < 10 ? '0' : ''}${secs}s`;
   };
 
-  const currentCost = +(energy * session.ratePerKwh).toFixed(1);
+  const currentCostPaisa = session ? Math.round(energy * session.ratePerKwhPaisa) : 0;
   const solarPct = session.solarPercentage || 85;
 
   return (
@@ -121,7 +121,7 @@ export const ChargingSessionScreen: React.FC<ChargingSessionScreenProps> = ({
 
           <View style={styles.metricItem}>
             <Text style={styles.metricLabel}>Tariff Rate</Text>
-            <Text style={styles.rateValue}>₨ {session.ratePerKwh}</Text>
+            <Text style={styles.rateValue}>{formatPaisa(session.ratePerKwhPaisa)}</Text>
             <Text style={styles.metricSub}>PKR per kWh</Text>
           </View>
         </View>
@@ -133,7 +133,7 @@ export const ChargingSessionScreen: React.FC<ChargingSessionScreenProps> = ({
           <View>
             <Text style={styles.billLabel}>Current Accrued Total</Text>
             <Text style={styles.billAmount}>
-              ₨ {currentCost.toLocaleString()} <Text style={styles.billCurrency}>PKR</Text>
+              {formatPaisa(currentCostPaisa)}
             </Text>
           </View>
           <View style={styles.autoPayPill}>
@@ -142,7 +142,7 @@ export const ChargingSessionScreen: React.FC<ChargingSessionScreenProps> = ({
           </View>
         </View>
         <Text style={styles.billSub}>
-          Delivering continuous power. Billed at ₨ {session.ratePerKwh} / kWh. Auto-deducted via connected Easypaisa / Raast wallet upon stop.
+          Delivering continuous power. Billed at {formatPaisa(session.ratePerKwhPaisa)} / kWh. Auto-deducted via connected Easypaisa / Raast wallet upon stop.
         </Text>
       </View>
 
@@ -217,7 +217,7 @@ export const ChargingSessionScreen: React.FC<ChargingSessionScreenProps> = ({
           onPress={() => {
             Alert.alert(
               'Stop & Settle Session?',
-              `Are you sure you want to stop charging? Total cost of PKR ${currentCost} will be settled.`,
+              `Are you sure you want to stop charging? Total cost of ${formatPaisa(currentCostPaisa)} will be settled.`,
               [
                 { text: 'Continue Charging', style: 'cancel' },
                 {

@@ -8,7 +8,7 @@ import {
   Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Booking } from '../types';
+import { Booking, formatPaisa } from '../types';
 
 interface BookingsScreenProps {
   bookings: Booking[];
@@ -130,11 +130,11 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
                 <View style={styles.cardFooter}>
                   <View>
                     <Text style={styles.footerLabel}>ESTIMATED USAGE</Text>
-                    <Text style={styles.footerVal}>{b.estimatedKwh} kWh @ PKR {b.ratePerKwh}/kWh</Text>
+                    <Text style={styles.footerVal}>{b.estimatedKwh} kWh @ {formatPaisa(b.ratePerKwhPaisa)}/kWh</Text>
                   </View>
                   <View style={styles.costAlign}>
                     <Text style={styles.costLabel}>EST. COST</Text>
-                    <Text style={styles.costVal}>PKR {b.totalCost}</Text>
+                    <Text style={styles.costVal}>{formatPaisa(b.totalCostPaisa)}</Text>
                   </View>
                 </View>
 

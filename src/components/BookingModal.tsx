@@ -10,7 +10,7 @@ import {
   Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { HostCharger, EVVehicle, Booking } from '../types';
+import { HostCharger, EVVehicle, Booking, formatPaisa } from '../types';
 import { THEME } from '../theme';
 
 interface BookingModalProps {
@@ -44,15 +44,17 @@ export const BookingModal: React.FC<BookingModalProps> = ({
     selectedVehicle?.batteryKwh || 60,
     +theoreticalEnergy.toFixed(1)
   );
-  const totalCost = Math.round(estimatedKwh * charger.ratePerKwh);
+  const totalCostPaisa = Math.round(estimatedKwh * charger.ratePerKwhPaisa);
 
   const handleConfirm = () => {
     const newBooking: Booking = {
       id: `bk-${Date.now()}`,
       chargerId: charger.id,
       chargerName: charger.name,
+      hostId: charger.hostId,
       hostName: charger.hostName,
       address: charger.address,
+      driverId: selectedVehicle?.userId || 'usr-901',
       vehicleId: selectedVehicle.id,
       vehicleName: `${selectedVehicle.make} ${selectedVehicle.model} (${selectedVehicle.plateNumber})`,
       date: selectedDate,
@@ -60,12 +62,14 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       endTime: `${parseInt(selectedTime.split(':')[0]) + durationHours}:00`,
       durationHours,
       estimatedKwh,
-      ratePerKwh: charger.ratePerKwh,
-      totalCost,
+      ratePerKwhPaisa: charger.ratePerKwhPaisa,
+      totalCostPaisa,
       status: 'pending',
+      paymentMethod: 'raast',
       isRecurring,
       recurringDays: isRecurring ? ['Mon', 'Wed'] : undefined,
       createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
     };
 
     onConfirmBooking(newBooking);
@@ -93,7 +97,7 @@ export const BookingModal: React.FC<BookingModalProps> = ({
               <Ionicons name="flash" size={18} color="#059669" />
               <View style={styles.chargerTextGroup}>
                 <Text style={styles.pillTitle}>{charger.name}</Text>
-                <Text style={styles.pillSub}>{charger.powerKw}kW · PKR {charger.ratePerKwh}/kWh</Text>
+                <Text style={styles.pillSub}>{charger.powerKw}kW · {formatPaisa(charger.ratePerKwhPaisa)}/kWh</Text>
               </View>
             </View>
 
@@ -199,11 +203,11 @@ export const BookingModal: React.FC<BookingModalProps> = ({
               </View>
               <View style={styles.summaryRow}>
                 <Text style={styles.sumLabel}>Host Tariff</Text>
-                <Text style={styles.sumVal}>₨ {charger.ratePerKwh} / kWh</Text>
+                <Text style={styles.sumVal}>{formatPaisa(charger.ratePerKwhPaisa)} / kWh</Text>
               </View>
               <View style={[styles.summaryRow, styles.totalRow]}>
                 <Text style={styles.totalLabel}>Estimated Total</Text>
-                <Text style={styles.totalVal}>₨ {totalCost.toLocaleString()} PKR</Text>
+                <Text style={styles.totalVal}>{formatPaisa(totalCostPaisa)}</Text>
               </View>
             </View>
 

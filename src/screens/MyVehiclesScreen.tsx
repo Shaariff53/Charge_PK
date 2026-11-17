@@ -38,6 +38,7 @@ export const MyVehiclesScreen: React.FC<MyVehiclesScreenProps> = ({
 
     const newVeh: EVVehicle = {
       id: `veh-${Date.now()}`,
+      userId: 'usr-901',
       make: make.trim(),
       model: model.trim(),
       batteryKwh: parseFloat(batteryKwh) || 50,
@@ -45,6 +46,7 @@ export const MyVehiclesScreen: React.FC<MyVehiclesScreenProps> = ({
       plateNumber: plateNumber.trim().toUpperCase(),
       isDefault: vehicles.length === 0,
       estimatedRangeKm: Math.round((parseFloat(batteryKwh) || 50) * 6.5),
+      createdAt: new Date().toISOString(),
     };
 
     onAddVehicle(newVeh);

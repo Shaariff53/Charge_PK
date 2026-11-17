@@ -9,7 +9,7 @@ import {
   Image,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { HostCharger } from '../types';
+import { HostCharger, formatPaisa } from '../types';
 import { THEME } from '../theme';
 
 interface ExploreScreenProps {
@@ -309,7 +309,7 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
                 <View style={styles.specDivider} />
                 <View style={styles.specItem}>
                   <Text style={styles.specLabel}>Tariff</Text>
-                  <Text style={styles.rateValue}>₨ {charger.ratePerKwh} <Text style={styles.kwhUnit}>/ kWh</Text></Text>
+                  <Text style={styles.rateValue}>{formatPaisa(charger.ratePerKwhPaisa)} <Text style={styles.kwhUnit}>/ kWh</Text></Text>
                 </View>
               </View>
 
