@@ -1,13 +1,20 @@
 import React from 'react';
-import { Tabs } from 'expo-router';
+import { Tabs, Redirect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { THEME } from '@/theme';
 import { useActiveSession } from '@/hooks/useActiveSession';
+import { useAppStore } from '@/store/appStore';
 import { View, StyleSheet } from 'react-native';
 
 export default function DriverTabsLayout() {
+  const user = useAppStore((state) => state.user);
+  const token = useAppStore((state) => state.token);
   const { session } = useActiveSession();
   const isCharging = session !== null;
+
+  if (!user || !token) {
+    return <Redirect href="/(auth)/login" />;
+  }
 
   return (
     <Tabs

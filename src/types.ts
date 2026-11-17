@@ -137,14 +137,36 @@ export interface NotificationItem {
 export interface UserProfile {
   id: string;
   name: string;
-  email: string;
+  email?: string;
   phone: string;
   avatar?: string;
+  city?: string;
+  roles: UserRole[]; // Can hold ['driver'], ['host'], or both ['driver', 'host']
   activeRole: UserRole;
   raastId?: string;
   bankIban?: string;
   bankTitle?: string;
   createdAt: string;
+}
+
+export interface OtpRequestResult {
+  success: boolean;
+  message: string;
+  expiresInSeconds: number;
+  devCode?: string;
+}
+
+export interface VerifyOtpResult {
+  user: UserProfile | null;
+  token: string;
+  isNewUser: boolean;
+}
+
+export interface CompleteProfileInput {
+  name: string;
+  email?: string;
+  avatar?: string;
+  city?: string;
 }
 
 // ---------------------------------------------------------------------------

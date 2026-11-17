@@ -1,9 +1,20 @@
 import React from 'react';
-import { Tabs } from 'expo-router';
+import { Tabs, Redirect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { THEME } from '@/theme';
+import { useAppStore } from '@/store/appStore';
 
 export default function HostTabsLayout() {
+  const user = useAppStore((state) => state.user);
+  const token = useAppStore((state) => state.token);
+
+  if (!user || !token) {
+    return <Redirect href="/(auth)/login" />;
+  }
+
+  if (!user.roles || !user.roles.includes('host')) {
+    return <Redirect href="/(driver)/(tabs)/explore" />;
+  }
   return (
     <Tabs
       screenOptions={{

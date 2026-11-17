@@ -7,13 +7,19 @@ import { THEME } from '@/theme';
 export default function Index() {
   const router = useRouter();
   const user = useAppStore((state) => state.user);
+  const token = useAppStore((state) => state.token);
   const activeRole = useAppStore((state) => state.activeRole);
+  const hasCompletedOnboarding = useAppStore((state) => state.hasCompletedOnboarding);
 
   useEffect(() => {
     const timer = setTimeout(() => {
-      if (!user) {
-        router.replace('/(auth)/login');
-      } else if (activeRole === 'host') {
+      if (!user || !token) {
+        if (!hasCompletedOnboarding) {
+          router.replace('/(auth)/splash');
+        } else {
+          router.replace('/(auth)/login');
+        }
+      } else if (user.roles?.includes('host') && activeRole === 'host') {
         router.replace('/(host)/(tabs)/dashboard');
       } else {
         router.replace('/(driver)/(tabs)/explore');
@@ -21,7 +27,7 @@ export default function Index() {
     }, 50);
 
     return () => clearTimeout(timer);
-  }, [user, activeRole, router]);
+  }, [user, token, activeRole, hasCompletedOnboarding, router]);
 
   return (
     <View style={styles.container}>

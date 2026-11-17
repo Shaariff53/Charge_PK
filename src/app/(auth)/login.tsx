@@ -3,50 +3,65 @@ import {
   View,
   Text,
   StyleSheet,
-  TextInput,
-  TouchableOpacity,
   SafeAreaView,
-  Alert,
+  useWindowDimensions,
+  TouchableOpacity,
   KeyboardAvoidingView,
   Platform,
+  ScrollView,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { useAppStore } from '@/store/appStore';
-import { authRepository } from '@/services';
 import { THEME } from '@/theme';
+import { Button, PhoneInput } from '@/components/ui';
 import { useTranslation } from '@/locales/i18n';
+import { validatePakistaniPhone } from '@/utils/phoneValidator';
+import { authRepository } from '@/services';
+import { useAppStore } from '@/store/appStore';
 
 export default function LoginScreen() {
   const router = useRouter();
+  const { width } = useWindowDimensions();
   const { t } = useTranslation();
-  const setUser = useAppStore((state) => state.setUser);
-  const setToken = useAppStore((state) => state.setToken);
-  const activeRole = useAppStore((state) => state.activeRole);
-  const setActiveRole = useAppStore((state) => state.setActiveRole);
+  const setTempAuth = useAppStore((state) => state.setTempAuth);
+  const isTablet = width >= 768;
 
-  const [phone, setPhone] = useState('03001234567');
-  const [otp, setOtp] = useState('1234');
+  const [rawPhone, setRawPhone] = useState('300 1234567');
+  const [agreedToTerms, setAgreedToTerms] = useState(true);
   const [loading, setLoading] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const handleLogin = async () => {
-    if (!phone || phone.length < 10) {
-      Alert.alert('Invalid Number', 'Please enter a valid Pakistani mobile number.');
+  // Validate on the fly
+  const phoneValidation = validatePakistaniPhone(rawPhone);
+
+  const handleSendCode = async () => {
+    setErrorMessage(null);
+
+    if (!phoneValidation.isValid) {
+      setErrorMessage(
+        phoneValidation.error ||
+          'Please enter a valid Pakistani mobile number (e.g. 0300-1234567).'
+      );
       return;
     }
+
+    if (!agreedToTerms) {
+      setErrorMessage(
+        'Please review and agree to the Terms of Service & Privacy Policy to proceed.'
+      );
+      return;
+    }
+
     setLoading(true);
     try {
-      const res = await authRepository.login(phone, otp);
-      setUser(res.user);
-      setToken(res.token);
-
-      if (activeRole === 'host') {
-        router.replace('/(host)/(tabs)/dashboard');
-      } else {
-        router.replace('/(driver)/(tabs)/explore');
-      }
+      const res = await authRepository.requestOtp(phoneValidation.normalized);
+      setTempAuth({
+        phone: phoneValidation.normalized,
+        devCode: res.devCode,
+      });
+      router.push('/(auth)/otp');
     } catch (err: any) {
-      Alert.alert('Login Failed', err.message || 'Check your OTP code.');
+      setErrorMessage(err.message || 'Failed to send verification SMS. Please try again.');
     } finally {
       setLoading(false);
     }
@@ -55,113 +70,134 @@ export default function LoginScreen() {
   return (
     <SafeAreaView style={styles.safeArea}>
       <KeyboardAvoidingView
+        style={styles.keyboardAvoid}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={styles.container}
       >
-        {/* Brand Header */}
-        <View style={styles.header}>
-          <View style={styles.logoBadge}>
-            <Ionicons name="flash" size={28} color="#ffffff" />
+        <ScrollView
+          contentContainerStyle={[
+            styles.scrollContent,
+            isTablet && styles.scrollContentTablet,
+          ]}
+          keyboardShouldPersistTaps="handled"
+        >
+          {/* Top Navigation */}
+          <View style={styles.topNav}>
+            <TouchableOpacity
+              style={styles.navButton}
+              onPress={() => router.back()}
+              accessibilityLabel="Go back"
+              accessibilityRole="button"
+            >
+              <Ionicons name="arrow-back" size={24} color={THEME.colors.textPrimary} />
+            </TouchableOpacity>
           </View>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <Text style={styles.brandTitle}>
-              Charge<Text style={styles.brandDot}>.pk</Text>
-            </Text>
-            <View style={styles.countryBadge}>
-              <Text style={styles.countryBadgeText}>🇵🇰</Text>
+
+          {/* Header Graphic & Title */}
+          <View style={styles.header}>
+            <View style={styles.iconCircle}>
+              <Ionicons name="phone-portrait-outline" size={32} color={THEME.colors.primary} />
+            </View>
+            <Text style={styles.title}>{t('auth.phoneTitle')}</Text>
+            <Text style={styles.subtitle}>{t('auth.phoneSubtitle')}</Text>
+          </View>
+
+          {/* Form Section */}
+          <View style={styles.formCard}>
+            {/* Phone Input */}
+            <PhoneInput
+              label="PAKISTANI MOBILE NUMBER"
+              value={rawPhone}
+              onChangeText={(text) => {
+                setRawPhone(text);
+                if (errorMessage) setErrorMessage(null);
+              }}
+              error={errorMessage && !phoneValidation.isValid ? errorMessage : undefined}
+            />
+
+            {/* Operator Detection Pill */}
+            {phoneValidation.isValid && phoneValidation.operator && (
+              <View style={styles.operatorRow}>
+                <Ionicons name="cellular" size={14} color={THEME.colors.primary} />
+                <Text style={styles.operatorText}>
+                  Network: <Text style={styles.operatorBold}>{phoneValidation.operator}</Text>
+                </Text>
+                <Text style={styles.intlPreview}>{phoneValidation.formattedIntl}</Text>
+              </View>
+            )}
+
+            {/* Terms & Privacy Checkbox */}
+            <View style={styles.termsWrapper}>
+              <TouchableOpacity
+                style={styles.checkboxTouchable}
+                onPress={() => {
+                  setAgreedToTerms(!agreedToTerms);
+                  if (errorMessage) setErrorMessage(null);
+                }}
+                activeOpacity={0.8}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: agreedToTerms }}
+              >
+                <View
+                  style={[
+                    styles.checkboxBox,
+                    agreedToTerms && styles.checkboxBoxChecked,
+                  ]}
+                >
+                  {agreedToTerms && <Ionicons name="checkmark" size={14} color="#ffffff" />}
+                </View>
+              </TouchableOpacity>
+
+              <View style={styles.termsTextCol}>
+                <Text style={styles.termsText}>
+                  I agree to the{' '}
+                  <Text
+                    style={styles.termsLink}
+                    onPress={() => router.push('/(auth)/terms')}
+                  >
+                    Terms of Service
+                  </Text>{' '}
+                  and{' '}
+                  <Text
+                    style={styles.termsLink}
+                    onPress={() => router.push('/(auth)/privacy')}
+                  >
+                    Privacy Policy
+                  </Text>
+                  .
+                </Text>
+              </View>
+            </View>
+
+            {/* General Error Banner */}
+            {errorMessage && phoneValidation.isValid && (
+              <View style={styles.errorBanner}>
+                <Ionicons name="alert-circle" size={18} color={THEME.colors.error} />
+                <Text style={styles.errorBannerText}>{errorMessage}</Text>
+              </View>
+            )}
+
+            {/* Submit Action */}
+            <View style={styles.buttonWrapper}>
+              <Button
+                title={t('auth.sendOtp')}
+                variant="primary"
+                size="lg"
+                loading={loading}
+                disabled={loading}
+                fullWidth
+                onPress={handleSendCode}
+              />
             </View>
           </View>
-          <Text style={styles.tagline}>{t('common.tagline')}</Text>
-        </View>
 
-        {/* Role Toggle Selector */}
-        <View style={styles.roleSelector}>
-          <TouchableOpacity
-            style={[styles.roleTab, activeRole === 'driver' && styles.activeRoleTab]}
-            onPress={() => setActiveRole('driver')}
-          >
-            <Ionicons
-              name="car-sport"
-              size={18}
-              color={activeRole === 'driver' ? '#ffffff' : THEME.colors.textSecondary}
-            />
-            <Text
-              style={[
-                styles.roleTabText,
-                activeRole === 'driver' && styles.activeRoleTabText,
-              ]}
-            >
-              {t('common.driver')}
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[styles.roleTab, activeRole === 'host' && styles.activeRoleTab]}
-            onPress={() => setActiveRole('host')}
-          >
-            <Ionicons
-              name="home"
-              size={18}
-              color={activeRole === 'host' ? '#ffffff' : THEME.colors.textSecondary}
-            />
-            <Text
-              style={[
-                styles.roleTabText,
-                activeRole === 'host' && styles.activeRoleTabText,
-              ]}
-            >
-              {t('common.host')}
-            </Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* Form Card */}
-        <View style={styles.card}>
-          <Text style={styles.inputLabel}>MOBILE PHONE NUMBER</Text>
-          <View style={styles.phoneInputRow}>
-            <View style={styles.pkPrefix}>
-              <Text style={styles.pkFlag}>🇵🇰</Text>
-              <Text style={styles.prefixText}>+92</Text>
-            </View>
-            <TextInput
-              style={styles.phoneInput}
-              placeholder="300 1234567"
-              placeholderTextColor="#9ca3af"
-              keyboardType="phone-pad"
-              value={phone}
-              onChangeText={setPhone}
-            />
-          </View>
-
-          <Text style={[styles.inputLabel, { marginTop: 14 }]}>DEVELOPMENT OTP CODE</Text>
-          <TextInput
-            style={styles.otpInput}
-            placeholder="1234"
-            placeholderTextColor="#9ca3af"
-            keyboardType="number-pad"
-            value={otp}
-            onChangeText={setOtp}
-          />
-
-          <TouchableOpacity
-            style={[styles.loginBtn, loading && styles.btnDisabled]}
-            onPress={handleLogin}
-            disabled={loading}
-          >
-            <Ionicons name="arrow-forward" size={18} color="#ffffff" style={{ marginRight: 6 }} />
-            <Text style={styles.loginBtnText}>
-              {loading ? t('common.loading') : 'Sign In to Charge.pk'}
-            </Text>
-          </TouchableOpacity>
-
-          {/* SBP Raast Trust Footer */}
-          <View style={styles.trustBadge}>
-            <Ionicons name="shield-checkmark" size={16} color={THEME.colors.primary} />
+          {/* Trust Footer */}
+          <View style={styles.trustFooter}>
+            <Ionicons name="shield-checkmark" size={16} color={THEME.colors.primaryDark} />
             <Text style={styles.trustText}>
-              Verified Payments via Raast, JazzCash & Easypaisa
+              Protected by 256-bit encryption • Raast Verified Network
             </Text>
           </View>
-        </View>
+        </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -170,168 +206,162 @@ export default function LoginScreen() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: THEME.colors.background,
+    backgroundColor: THEME.colors.surface,
   },
-  container: {
+  keyboardAvoid: {
     flex: 1,
-    paddingHorizontal: 20,
+  },
+  scrollContent: {
+    paddingHorizontal: 24,
+    paddingBottom: 32,
+    flexGrow: 1,
+    justifyContent: 'space-between',
+  },
+  scrollContentTablet: {
+    maxWidth: 480,
+    width: '100%',
+    alignSelf: 'center',
+  },
+  topNav: {
+    height: 48,
+    justifyContent: 'center',
+    marginBottom: 8,
+  },
+  navButton: {
+    width: 44,
+    height: 44,
     justifyContent: 'center',
   },
   header: {
     alignItems: 'center',
-    marginBottom: 24,
+    marginBottom: 28,
   },
-  logoBadge: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    backgroundColor: THEME.colors.primary,
+  iconCircle: {
+    width: 68,
+    height: 68,
+    borderRadius: 34,
+    backgroundColor: THEME.colors.primaryMint,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 12,
-    ...THEME.shadows.card,
+    marginBottom: 16,
   },
-  brandTitle: {
-    fontSize: 28,
-    fontWeight: '900',
+  title: {
+    fontSize: 22,
+    fontWeight: '800',
     color: THEME.colors.textPrimary,
+    textAlign: 'center',
+    marginBottom: 8,
   },
-  brandDot: {
-    color: THEME.colors.primary,
-  },
-  countryBadge: {
-    backgroundColor: THEME.colors.surfaceVariant,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 8,
-  },
-  countryBadgeText: {
+  subtitle: {
     fontSize: 14,
+    color: THEME.colors.textSecondary,
+    textAlign: 'center',
+    lineHeight: 20,
+    paddingHorizontal: 16,
   },
-  tagline: {
+  formCard: {
+    backgroundColor: THEME.colors.surface,
+  },
+  operatorRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: THEME.colors.surfaceVariant,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: THEME.radii.md,
+    marginTop: -4,
+    marginBottom: 16,
+    borderWidth: 1,
+    borderColor: THEME.colors.border,
+  },
+  operatorText: {
+    fontSize: 12,
+    color: THEME.colors.textSecondary,
+  },
+  operatorBold: {
+    fontWeight: '700',
+    color: THEME.colors.primaryDark,
+  },
+  intlPreview: {
+    marginLeft: 'auto',
+    fontSize: 11,
+    fontWeight: '600',
+    color: THEME.colors.textMuted,
+  },
+  termsWrapper: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
+    marginVertical: 16,
+    paddingVertical: 4,
+  },
+  checkboxTouchable: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    margin: -10,
+  },
+  checkboxBox: {
+    width: 22,
+    height: 22,
+    borderRadius: 6,
+    borderWidth: 2,
+    borderColor: THEME.colors.border,
+    backgroundColor: THEME.colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checkboxBoxChecked: {
+    borderColor: THEME.colors.primary,
+    backgroundColor: THEME.colors.primary,
+  },
+  termsTextCol: {
+    flex: 1,
+    paddingTop: 2,
+  },
+  termsText: {
     fontSize: 13,
     color: THEME.colors.textSecondary,
-    marginTop: 4,
+    lineHeight: 18,
   },
-  roleSelector: {
+  termsLink: {
+    color: THEME.colors.primary,
+    fontWeight: '700',
+    textDecorationLine: 'underline',
+  },
+  errorBanner: {
     flexDirection: 'row',
-    backgroundColor: THEME.colors.surfaceVariant,
-    borderRadius: THEME.radii.lg,
-    padding: 4,
-    marginBottom: 20,
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: THEME.colors.errorBg,
+    padding: 12,
+    borderRadius: THEME.radii.md,
+    borderWidth: 1,
+    borderColor: THEME.colors.error,
+    marginBottom: 16,
   },
-  roleTab: {
+  errorBannerText: {
     flex: 1,
+    fontSize: 12,
+    color: THEME.colors.error,
+    fontWeight: '600',
+  },
+  buttonWrapper: {
+    marginTop: 8,
+  },
+  trustFooter: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    paddingVertical: 10,
-    borderRadius: THEME.radii.md,
-  },
-  activeRoleTab: {
-    backgroundColor: THEME.colors.primary,
-    ...THEME.shadows.card,
-  },
-  roleTabText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: THEME.colors.textSecondary,
-  },
-  activeRoleTabText: {
-    color: '#ffffff',
-  },
-  card: {
-    backgroundColor: THEME.colors.surface,
-    borderRadius: THEME.radii.xl,
-    padding: 20,
-    borderWidth: 1,
-    borderColor: THEME.colors.border,
-    ...THEME.shadows.card,
-  },
-  inputLabel: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: THEME.colors.textMuted,
-    letterSpacing: 0.5,
-    marginBottom: 8,
-  },
-  phoneInputRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: THEME.colors.surfaceVariant,
-    borderRadius: THEME.radii.md,
-    borderWidth: 1,
-    borderColor: THEME.colors.border,
-    overflow: 'hidden',
-  },
-  pkPrefix: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 12,
+    marginTop: 32,
     paddingVertical: 12,
-    borderRightWidth: 1,
-    borderRightColor: THEME.colors.border,
-    gap: 6,
-    backgroundColor: '#ffffff',
-  },
-  pkFlag: {
-    fontSize: 16,
-  },
-  prefixText: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: THEME.colors.textPrimary,
-  },
-  phoneInput: {
-    flex: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-    fontSize: 15,
-    color: THEME.colors.textPrimary,
-  },
-  otpInput: {
-    backgroundColor: THEME.colors.surfaceVariant,
-    borderRadius: THEME.radii.md,
-    borderWidth: 1,
-    borderColor: THEME.colors.border,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 16,
-    letterSpacing: 4,
-    color: THEME.colors.textPrimary,
-  },
-  loginBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: THEME.colors.primary,
-    borderRadius: THEME.radii.lg,
-    paddingVertical: 14,
-    marginTop: 20,
-    ...THEME.shadows.card,
-  },
-  btnDisabled: {
-    opacity: 0.6,
-  },
-  loginBtnText: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: '#ffffff',
-  },
-  trustBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    marginTop: 18,
-    paddingTop: 14,
-    borderTopWidth: 1,
-    borderTopColor: THEME.colors.borderLight,
   },
   trustText: {
     fontSize: 11,
     color: THEME.colors.textMuted,
-    fontWeight: '600',
+    fontWeight: '500',
   },
 });
