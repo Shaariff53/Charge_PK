@@ -75,6 +75,102 @@ export interface EVVehicle {
   createdAt: string; // ISO 8601
 }
 
+export interface CatalogVehicle {
+  id: string;
+  make: string;
+  model: string;
+  connectorType: ChargerConnectorType;
+  batteryKwh: number;
+}
+
+export interface VerificationDocument {
+  uri: string;
+  status: 'pending' | 'approved' | 'rejected';
+  reason?: string;
+  updatedAt: string;
+}
+
+export interface ChargerPhoto {
+  uri: string;
+  gpsStamp?: string;
+  timestamp: string;
+}
+
+export interface ChargerListingDraft {
+  id: string;
+  hostId: string;
+  currentStep: number;
+  status: ChargerStatus;
+  lastSavedAt: string;
+  rejectionReasons?: Record<string, string>;
+
+  // Step 1: Basics
+  name: string;
+  description: string;
+  photos: ChargerPhoto[];
+
+  // Step 2: Location
+  city: string;
+  area: string;
+  street: string;
+  houseNo: string;
+  coordinates: {
+    lat: number;
+    lng: number;
+  };
+  parkingType: 'driveway' | 'garage' | 'street' | 'shared';
+  accessInstructions: string;
+  accessType: '24_7' | 'restricted';
+  isGatedCommunity: boolean;
+
+  // Step 3: Hardware
+  brand: string;
+  model: string;
+  hardwareType: 'wallbox' | 'portable' | 'dc_fast';
+  currentType: 'AC' | 'DC';
+  connectors: ChargerConnectorType[];
+  powerKw: number;
+  phase: 'single' | 'three';
+  cableTethered: boolean;
+  ocppSmart: boolean;
+
+  // Step 4: Compatible Vehicles
+  compatibilityMode: 'all_compatible' | 'custom_selection';
+  selectedVehicleIds: string[];
+
+  // Step 5: Energy & Safety
+  isSolar: boolean;
+  solarCapacityKw?: number;
+  hasBackupPower: boolean;
+  earthingConfirmed: boolean;
+  breakerConfirmed: boolean;
+  electricianInstalled: boolean;
+  safetyAcknowledged: boolean;
+
+  // Step 6: Pricing
+  pricePerHourPkr: number;
+  pricePerKwhPkr?: number;
+  idleFeePerHourPkr: number;
+  minBookingHours: number;
+  commissionRate: number;
+
+  // Step 7: Availability
+  schedule: Record<string, { enabled: boolean; startTime: string; endTime: string }>;
+  blockedDates: string[];
+  bookingMode: 'instant' | 'manual';
+  bufferMinutes: number;
+
+  // Step 8: Verification Documents
+  cnicFront?: VerificationDocument;
+  cnicBack?: VerificationDocument;
+  selfie?: VerificationDocument;
+  utilityBill?: VerificationDocument;
+  isRentedProperty: boolean;
+  landlordNoc?: VerificationDocument;
+  chargerNameplatePhoto?: VerificationDocument;
+  breakerPhoto?: VerificationDocument;
+}
+
 export interface Booking {
   id: string;
   chargerId: string;

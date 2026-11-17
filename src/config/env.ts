@@ -10,6 +10,7 @@ export interface AppEnvConfig {
   RAAST_ENABLED: boolean;
   MAPS_PROVIDER: 'google' | 'mapbox' | 'mock';
   DEFAULT_CITY: string;
+  COMMISSION_RATE: number;
 }
 
 export const ENV: AppEnvConfig = {
@@ -19,4 +20,5 @@ export const ENV: AppEnvConfig = {
   RAAST_ENABLED: process.env.EXPO_PUBLIC_RAAST_ENABLED !== 'false',
   MAPS_PROVIDER: (process.env.EXPO_PUBLIC_MAPS_PROVIDER as AppEnvConfig['MAPS_PROVIDER']) || 'mock',
   DEFAULT_CITY: process.env.EXPO_PUBLIC_DEFAULT_CITY || 'Lahore',
+  COMMISSION_RATE: parseFloat(process.env.EXPO_PUBLIC_COMMISSION_RATE || '0.12'),
 };
