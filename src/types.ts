@@ -21,6 +21,11 @@ export interface HostCharger {
   description: string;
   parkingInfo: string;
   isVerified: boolean;
+  isSolarNetMetered?: boolean;
+  solarPercentage?: number;
+  powerGrid?: string;
+  acceptedPayments?: string[];
+  isM2MotorwayCorridor?: boolean;
   coordinates: {
     lat: number;
     lng: number;
@@ -81,6 +86,10 @@ export interface ChargingSession {
   batteryPercentage: number;
   currentCost: number;
   ratePerKwh: number;
+  solarPercentage?: number;
+  powerGrid?: string;
+  voltageVolts?: number;
+  amperageAmps?: number;
   status: 'charging' | 'paused' | 'completed' | 'disputed';
 }
 

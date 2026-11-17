@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { HostCharger } from '../types';
+import { THEME } from '../theme';
 
 interface HostDetailModalProps {
   charger: HostCharger | null;
@@ -61,12 +62,22 @@ export const HostDetailModal: React.FC<HostDetailModalProps> = ({
 
             {/* Address */}
             <View style={styles.addressBox}>
-              <Ionicons name="location" size={18} color="#059669" />
+              <Ionicons name="location" size={18} color={THEME.colors.primary} />
               <View style={styles.addressTextGroup}>
                 <Text style={styles.addressVal}>{charger.address}</Text>
                 <Text style={styles.cityVal}>{charger.city} · {charger.distanceKm} km from your current location</Text>
               </View>
             </View>
+
+            {/* Solar Net-Metered Notice */}
+            {charger.isSolarNetMetered && (
+              <View style={styles.solarModalBox}>
+                <Text style={styles.solarModalTitle}>☀️ {charger.solarPercentage}% Solar Net-Metered</Text>
+                <Text style={styles.solarModalSub}>
+                  Powered by on-grid residential solar ({charger.powerGrid || 'LESCO Net-Metered'}). Clean, sustainable Pakistani energy.
+                </Text>
+              </View>
+            )}
 
             {/* Technical Specs */}
             <Text style={styles.sectionTitle}>CHARGER SPECIFICATIONS</Text>
@@ -325,5 +336,23 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '700',
     color: '#ffffff',
+  },
+  solarModalBox: {
+    backgroundColor: '#fef3c7',
+    borderWidth: 1,
+    borderColor: '#fcd34d',
+    borderRadius: 12,
+    padding: 12,
+    gap: 2,
+  },
+  solarModalTitle: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#b45309',
+  },
+  solarModalSub: {
+    fontSize: 11,
+    color: '#78350f',
+    lineHeight: 16,
   },
 });

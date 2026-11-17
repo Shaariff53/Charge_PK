@@ -2,6 +2,7 @@ import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { UserRole } from '../types';
+import { THEME } from '../theme';
 
 export type TabKey = 'explore' | 'bookings' | 'charge' | 'garage' | 'profile';
 
@@ -18,7 +19,12 @@ export const TabBar: React.FC<TabBarProps> = ({
   isSessionActive = false,
   role,
 }) => {
-  const tabs: { key: TabKey; label: string; icon: keyof typeof Ionicons.glyphMap; activeIcon: keyof typeof Ionicons.glyphMap }[] = [
+  const tabs: {
+    key: TabKey;
+    label: string;
+    icon: keyof typeof Ionicons.glyphMap;
+    activeIcon: keyof typeof Ionicons.glyphMap;
+  }[] = [
     {
       key: 'explore',
       label: role === 'host' ? 'Network' : 'Find Charger',
@@ -33,19 +39,19 @@ export const TabBar: React.FC<TabBarProps> = ({
     },
     {
       key: 'charge',
-      label: 'Live Session',
+      label: 'Live Charge',
       icon: 'flash-outline',
       activeIcon: 'flash',
     },
     {
       key: 'garage',
-      label: role === 'host' ? 'My Charger' : 'Vehicles',
+      label: role === 'host' ? 'Host Hub' : 'My EVs',
       icon: role === 'host' ? 'hardware-chip-outline' : 'car-sport-outline',
       activeIcon: role === 'host' ? 'hardware-chip' : 'car-sport',
     },
     {
       key: 'profile',
-      label: 'Account',
+      label: 'Profile',
       icon: 'person-outline',
       activeIcon: 'person',
     },
@@ -64,11 +70,11 @@ export const TabBar: React.FC<TabBarProps> = ({
             onPress={() => onSelectTab(tab.key)}
             activeOpacity={0.7}
           >
-            <View style={styles.iconContainer}>
+            <View style={[styles.iconContainer, isActive && styles.activeIconContainer]}>
               <Ionicons
                 name={isActive ? tab.activeIcon : tab.icon}
-                size={22}
-                color={isActive ? '#059669' : '#9ca3af'}
+                size={21}
+                color={isActive ? THEME.colors.primary : THEME.colors.textMuted}
               />
               {isLiveTab && <View style={styles.pulseDot} />}
             </View>
@@ -85,43 +91,43 @@ export const TabBar: React.FC<TabBarProps> = ({
 const styles = StyleSheet.create({
   container: {
     flexDirection: 'row',
-    backgroundColor: '#ffffff',
+    backgroundColor: THEME.colors.surface,
     borderTopWidth: 1,
-    borderTopColor: '#e5e7eb',
+    borderTopColor: THEME.colors.border,
     paddingVertical: 8,
     paddingBottom: 22,
-    elevation: 8,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: -2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 4,
+    ...THEME.shadows.dock,
   },
   tabButton: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 4,
   },
   iconContainer: {
     position: 'relative',
-    marginBottom: 4,
+    padding: 4,
+    borderRadius: THEME.radii.sm,
+  },
+  activeIconContainer: {
+    backgroundColor: THEME.colors.primaryMint,
   },
   pulseDot: {
     position: 'absolute',
-    top: -2,
-    right: -4,
+    top: 2,
+    right: 2,
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: '#10b981',
+    backgroundColor: THEME.colors.success,
   },
   label: {
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: '600',
-    color: '#6b7280',
+    color: THEME.colors.textMuted,
+    marginTop: 2,
   },
   activeLabel: {
-    color: '#059669',
-    fontWeight: '700',
+    color: THEME.colors.primary,
+    fontWeight: '800',
   },
 });

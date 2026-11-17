@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { HostCharger, EVVehicle, Booking } from '../types';
+import { THEME } from '../theme';
 
 interface BookingModalProps {
   charger: HostCharger | null;
@@ -179,6 +180,17 @@ export const BookingModal: React.FC<BookingModalProps> = ({
               />
             </View>
 
+            {/* Select Payment Method */}
+            <Text style={styles.sectionHeading}>PAYMENT METHOD</Text>
+            <View style={styles.paymentMethodRow}>
+              {['JazzCash', 'Easypaisa', 'Raast', 'Card'].map((pm) => (
+                <View key={pm} style={styles.paymentMethodChip}>
+                  <Ionicons name="wallet-outline" size={14} color={THEME.colors.primary} />
+                  <Text style={styles.paymentMethodText}>{pm}</Text>
+                </View>
+              ))}
+            </View>
+
             {/* Estimate Summary Box */}
             <View style={styles.summaryBox}>
               <View style={styles.summaryRow}>
@@ -186,12 +198,12 @@ export const BookingModal: React.FC<BookingModalProps> = ({
                 <Text style={styles.sumVal}>~{estimatedKwh} kWh</Text>
               </View>
               <View style={styles.summaryRow}>
-                <Text style={styles.sumLabel}>Host Rate</Text>
-                <Text style={styles.sumVal}>PKR {charger.ratePerKwh} / kWh</Text>
+                <Text style={styles.sumLabel}>Host Tariff</Text>
+                <Text style={styles.sumVal}>₨ {charger.ratePerKwh} / kWh</Text>
               </View>
               <View style={[styles.summaryRow, styles.totalRow]}>
                 <Text style={styles.totalLabel}>Estimated Total</Text>
-                <Text style={styles.totalVal}>PKR {totalCost}</Text>
+                <Text style={styles.totalVal}>₨ {totalCost.toLocaleString()} PKR</Text>
               </View>
             </View>
 
@@ -440,5 +452,26 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '800',
     color: '#ffffff',
+  },
+  paymentMethodRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginVertical: 4,
+  },
+  paymentMethodChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 8,
+    backgroundColor: '#ecfdf5',
+    borderWidth: 1,
+    borderColor: '#a7f3d0',
+  },
+  paymentMethodText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#065f46',
   },
 });
