@@ -18,13 +18,14 @@ export default function DriverTabsLayout() {
         tabBarStyle: {
           backgroundColor: THEME.colors.surface,
           borderTopColor: THEME.colors.border,
-          height: 64,
-          paddingBottom: 8,
-          paddingTop: 8,
+          height: 58,
+          paddingBottom: 4,
+          paddingTop: 4,
         },
         tabBarLabelStyle: {
           fontSize: 10,
           fontWeight: '700',
+          marginBottom: 2,
         },
       }}
     >

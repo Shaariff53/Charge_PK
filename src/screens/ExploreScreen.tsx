@@ -7,15 +7,18 @@ import {
   ScrollView,
   TouchableOpacity,
   Image,
+  useWindowDimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { HostCharger, formatPaisa } from '../types';
 import { THEME } from '../theme';
+import { Badge, Chip } from '../components/ui';
 
 interface ExploreScreenProps {
   chargers: HostCharger[];
   onSelectCharger: (charger: HostCharger) => void;
   onInstantCharge: (charger: HostCharger) => void;
+  onHostPromoPress?: () => void;
 }
 
 type CityTab = 'All Cities' | 'Lahore' | 'Karachi' | 'Islamabad' | 'M-2 Motorway';
@@ -25,7 +28,11 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
   chargers,
   onSelectCharger,
   onInstantCharge,
+  onHostPromoPress,
 }) => {
+  const { width } = useWindowDimensions();
+  const isTablet = width >= 768;
+
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCity, setSelectedCity] = useState<CityTab>('All Cities');
   const [selectedFilter, setSelectedFilter] = useState<QuickFilter>('All');
@@ -51,300 +58,322 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
 
     if (!matchesSearch) return false;
 
-    // Quick filters
-    if (selectedFilter === 'Solar Net-Metered' && !c.isSolarNetMetered) return false;
-    if (selectedFilter === 'Fast 50kW+' && c.powerKw < 50) return false;
-    if (selectedFilter === 'Type 2' && c.connectorType !== 'Type 2') return false;
-    if (selectedFilter === 'CCS 2' && c.connectorType !== 'CCS 2') return false;
+    // Filter
+    if (selectedFilter === 'Solar Net-Metered') return c.isSolarNetMetered;
+    if (selectedFilter === 'Fast 50kW+') return c.powerKw >= 50;
+    if (selectedFilter === 'Type 2') return c.connectorType === 'Type 2';
+    if (selectedFilter === 'CCS 2') return c.connectorType === 'CCS 2';
 
     return true;
   });
 
   return (
     <View style={styles.container}>
-      {/* Search & City Filter Bar */}
-      <View style={styles.headerSection}>
-        {/* Search Input */}
-        <View style={styles.searchBar}>
-          <Ionicons name="search-outline" size={18} color={THEME.colors.textSecondary} />
-          <TextInput
-            style={styles.searchInput}
-            placeholder="Search chargers in Lahore, DHA, Karachi, M-2..."
-            placeholderTextColor={THEME.colors.textMuted}
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-          />
-          {searchQuery.length > 0 && (
-            <TouchableOpacity onPress={() => setSearchQuery('')}>
-              <Ionicons name="close-circle" size={18} color={THEME.colors.textMuted} />
-            </TouchableOpacity>
-          )}
-        </View>
-
-        {/* City Filter Pills */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.cityScroll}
-        >
-          {(['All Cities', 'Lahore', 'Karachi', 'Islamabad', 'M-2 Motorway'] as CityTab[]).map(
-            (city) => (
+      {/* Centered responsive container */}
+      <View style={[styles.responsiveShell, isTablet && styles.responsiveShellTablet]}>
+        {/* Search & City Filter Bar */}
+        <View style={styles.headerSection}>
+          <View style={styles.searchBar}>
+            <Ionicons name="search" size={18} color={THEME.colors.textMuted} />
+            <TextInput
+              style={styles.searchInput}
+              placeholder="Search chargers in Lahore, DHA, Karachi, M-2..."
+              placeholderTextColor={THEME.colors.textMuted}
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+              accessibilityLabel="Search chargers"
+            />
+            {searchQuery.length > 0 && (
               <TouchableOpacity
-                key={city}
-                style={[
-                  styles.cityChip,
-                  selectedCity === city && styles.activeCityChip,
-                ]}
-                onPress={() => setSelectedCity(city)}
+                onPress={() => setSearchQuery('')}
+                style={styles.clearSearchBtn}
+                accessibilityRole="button"
+                accessibilityLabel="Clear search"
               >
-                {city === 'M-2 Motorway' && (
-                  <Ionicons
-                    name="car-outline"
-                    size={13}
-                    color={selectedCity === city ? '#ffffff' : THEME.colors.primary}
-                    style={{ marginRight: 4 }}
-                  />
-                )}
-                <Text
-                  style={[
-                    styles.cityText,
-                    selectedCity === city && styles.activeCityText,
-                  ]}
-                >
-                  {city}
-                </Text>
+                <Ionicons name="close-circle" size={18} color={THEME.colors.textMuted} />
               </TouchableOpacity>
-            )
-          )}
-        </ScrollView>
+            )}
+          </View>
 
-        {/* Quick Filter & Map View Toggle */}
-        <View style={styles.quickFilterRow}>
+          {/* City Chips */}
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.filterScroll}
+            contentContainerStyle={styles.cityScroll}
           >
-            {(['All', 'Solar Net-Metered', 'Fast 50kW+', 'Type 2', 'CCS 2'] as QuickFilter[]).map(
-              (filter) => (
-                <TouchableOpacity
-                  key={filter}
-                  style={[
-                    styles.filterChip,
-                    selectedFilter === filter && styles.activeFilterChip,
-                  ]}
-                  onPress={() => setSelectedFilter(filter)}
-                >
-                  {filter === 'Solar Net-Metered' && (
-                    <Text style={{ marginRight: 3, fontSize: 11 }}>☀️</Text>
-                  )}
-                  <Text
-                    style={[
-                      styles.filterText,
-                      selectedFilter === filter && styles.activeFilterText,
-                    ]}
-                  >
-                    {filter}
-                  </Text>
-                </TouchableOpacity>
+            {(['All Cities', 'Lahore', 'Karachi', 'Islamabad', 'M-2 Motorway'] as CityTab[]).map(
+              (city) => (
+                <Chip
+                  key={city}
+                  label={city}
+                  variant="city"
+                  selected={selectedCity === city}
+                  onPress={() => setSelectedCity(city)}
+                />
               )
             )}
           </ScrollView>
 
-          <TouchableOpacity
-            style={styles.modeToggle}
-            onPress={() => setViewMode(viewMode === 'list' ? 'map' : 'list')}
-          >
-            <Ionicons
-              name={viewMode === 'list' ? 'map-outline' : 'list-outline'}
-              size={15}
-              color={THEME.colors.primary}
-            />
-            <Text style={styles.modeToggleText}>
-              {viewMode === 'list' ? 'Map' : 'List'}
-            </Text>
-          </TouchableOpacity>
-        </View>
-      </View>
-
-      {/* Corridor Banner */}
-      <View style={styles.corridorBanner}>
-        <View style={styles.corridorIcon}>
-          <Ionicons name="flash" size={14} color="#ffffff" />
-        </View>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.corridorTitle}>
-            M-2 Motorway Green Corridor Active
-          </Text>
-          <Text style={styles.corridorSub}>
-            Bhera & Sukheke 120kW ultra-fast stations online 24/7 with Motorway Police security
-          </Text>
-        </View>
-      </View>
-
-      {/* Main Content Area */}
-      {viewMode === 'map' ? (
-        <View style={styles.mapContainer}>
-          <View style={styles.mapGrid}>
-            <Ionicons
-              name="navigate-circle"
-              size={36}
-              color={THEME.colors.primary}
-              style={styles.userLocationMarker}
-            />
-            {filteredChargers.map((c, i) => (
-              <TouchableOpacity
-                key={c.id}
-                style={[
-                  styles.mapPin,
-                  { top: 50 + (i * 75), left: 40 + ((i % 3) * 95) },
-                ]}
-                onPress={() => onSelectCharger(c)}
-              >
-                <View
-                  style={[
-                    styles.pinBubble,
-                    c.available ? styles.pinBubbleAvail : styles.pinBubbleBusy,
-                  ]}
-                >
-                  <Ionicons name="flash" size={11} color="#ffffff" />
-                  <Text style={styles.pinText}>{c.powerKw}kW</Text>
-                </View>
-                <Text style={styles.pinLabel} numberOfLines={1}>
-                  {c.name.split(' ')[0]}
-                </Text>
-              </TouchableOpacity>
-            ))}
-          </View>
-          <View style={styles.mapBottomCard}>
-            <Text style={styles.mapCardTitle}>Interactive Pakistan EV Map</Text>
-            <Text style={styles.mapCardSub}>
-              Showing {filteredChargers.length} community & highway chargers. Tap any pin to view rates & book.
-            </Text>
-          </View>
-        </View>
-      ) : (
-        <ScrollView
-          style={styles.listContainer}
-          contentContainerStyle={styles.listContent}
-        >
-          <Text style={styles.resultCount}>
-            Found {filteredChargers.length} verified chargers in {selectedCity}
-          </Text>
-
-          {filteredChargers.map((charger) => (
-            <TouchableOpacity
-              key={charger.id}
-              style={styles.card}
-              onPress={() => onSelectCharger(charger)}
-              activeOpacity={0.9}
+          {/* Quick Filter Row with List/Map toggle */}
+          <View style={styles.quickFilterRow}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.filterScroll}
             >
-              {/* Card Header: Host Info & Status */}
-              <View style={styles.cardHeader}>
-                <View style={styles.hostRow}>
-                  <Image source={{ uri: charger.avatar }} style={styles.avatar} />
-                  <View>
-                    <View style={styles.titleRow}>
-                      <Text style={styles.cardTitle}>{charger.name}</Text>
-                      {charger.isVerified && (
-                        <View style={styles.verifiedBadge}>
-                          <Ionicons name="checkmark-circle" size={15} color={THEME.colors.primary} />
-                        </View>
-                      )}
+              {(['All', 'Solar Net-Metered', 'Fast 50kW+', 'Type 2', 'CCS 2'] as QuickFilter[]).map(
+                (filter) => (
+                  <Chip
+                    key={filter}
+                    label={filter}
+                    variant="filter"
+                    selected={selectedFilter === filter}
+                    onPress={() => setSelectedFilter(filter)}
+                  />
+                )
+              )}
+            </ScrollView>
+
+            {/* List / Map Switcher */}
+            <TouchableOpacity
+              style={styles.modeToggle}
+              onPress={() => setViewMode(viewMode === 'list' ? 'map' : 'list')}
+              accessibilityRole="button"
+              accessibilityLabel={`Switch to ${viewMode === 'list' ? 'Map' : 'List'} view`}
+            >
+              <Ionicons
+                name={viewMode === 'list' ? 'map-outline' : 'list-outline'}
+                size={16}
+                color={THEME.colors.primary}
+              />
+              <Text style={styles.modeToggleText}>
+                {viewMode === 'list' ? 'Map' : 'List'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        {/* M-2 Highway Corridor Hero Banner (Stitch Screen 1) */}
+        <View style={styles.corridorBanner}>
+          <View style={styles.corridorLeft}>
+            <View style={styles.corridorIcon}>
+              <Ionicons name="flash" size={16} color="#FFFFFF" />
+            </View>
+            <View style={styles.corridorTextWrap}>
+              <View style={styles.corridorHeaderRow}>
+                <Text style={styles.corridorTitle}>M-2 Motorway Green Corridor</Text>
+                <Badge variant="corridor" freePorts="6/8 Free Ports · No Queue" />
+              </View>
+              <Text style={styles.corridorSub}>
+                Bhera & Sukheke 120kW stations active 24/7 with Motorway Police security
+              </Text>
+            </View>
+          </View>
+        </View>
+
+        {/* Content View: List or Map */}
+        {viewMode === 'map' ? (
+          <View style={styles.mapContainer}>
+            <View style={styles.mapGrid}>
+              {/* User location pulse */}
+              <View style={styles.userLocationMarker}>
+                <View style={styles.userRing} />
+                <View style={styles.userDot} />
+              </View>
+
+              {/* Pins on map */}
+              {filteredChargers.map((c, index) => (
+                <TouchableOpacity
+                  key={c.id}
+                  style={[
+                    styles.mapPin,
+                    {
+                      top: `${25 + (index % 4) * 16}%` as any,
+                      left: `${18 + (index * 22) % 65}%` as any,
+                    },
+                  ]}
+                  onPress={() => onSelectCharger(c)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Select charger ${c.name}`}
+                >
+                  <View
+                    style={[
+                      styles.pinBubble,
+                      c.available ? styles.pinBubbleAvail : styles.pinBubbleBusy,
+                    ]}
+                  >
+                    <Ionicons name="flash" size={12} color="#FFFFFF" />
+                    <Text style={styles.pinText}>{c.powerKw}kW</Text>
+                  </View>
+                  <Text style={styles.pinLabel} numberOfLines={1}>
+                    {c.name.split(' ')[0]}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            <View style={styles.mapBottomCard}>
+              <Text style={styles.mapCardTitle}>Interactive Pakistan EV Map</Text>
+              <Text style={styles.mapCardSub}>
+                Showing community & highway chargers. Tap any pin to view rates & book.
+              </Text>
+            </View>
+          </View>
+        ) : (
+          <ScrollView
+            style={styles.listContainer}
+            contentContainerStyle={styles.listContent}
+            showsVerticalScrollIndicator={false}
+          >
+            <Text style={styles.resultCount}>
+              Found {filteredChargers.length} verified chargers in{' '}
+              {selectedCity === 'All Cities' ? 'Pakistan' : selectedCity}
+            </Text>
+
+            {/* In-feed Host Monetization Promo Banner (Stitch Screen 1) */}
+            <View style={styles.hostPromoCard}>
+              <View style={styles.hostPromoLeft}>
+                <View style={styles.hostPromoIconBadge}>
+                  <Text style={{ fontSize: 20 }}>💰</Text>
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.hostPromoTitle}>
+                    Earn PKR 25,000+/mo sharing your charger
+                  </Text>
+                  <Text style={styles.hostPromoSub}>
+                    Turn your residential solar into passive income. Verified community drivers only.
+                  </Text>
+                </View>
+              </View>
+              <TouchableOpacity
+                style={styles.hostPromoBtn}
+                onPress={onHostPromoPress}
+                accessibilityRole="button"
+                accessibilityLabel="List My Charger"
+              >
+                <Text style={styles.hostPromoBtnText}>List My Charger</Text>
+              </TouchableOpacity>
+            </View>
+
+            {/* High-Fidelity Charger Cards (Stitch Screen 1) */}
+            {filteredChargers.map((charger) => (
+              <View key={charger.id} style={styles.card}>
+                {/* Host Row */}
+                <View style={styles.cardHeader}>
+                  <View style={styles.hostRow}>
+                    <Image source={{ uri: charger.avatar }} style={styles.avatar} />
+                    <View style={{ flex: 1 }}>
+                      <View style={styles.titleRow}>
+                        <Text style={styles.cardTitle}>{charger.name}</Text>
+                        {charger.isVerified && <Badge variant="verified" />}
+                      </View>
+                      <Text style={styles.hostName}>
+                        Hosted by {charger.hostName} · ★ {charger.rating} ({charger.reviewCount})
+                      </Text>
                     </View>
-                    <Text style={styles.hostName}>
-                      Hosted by {charger.hostName} • <Ionicons name="star" size={12} color="#f59e0b" /> {charger.rating} ({charger.reviewCount})
+                  </View>
+
+                  <Badge
+                    variant={charger.available ? 'status-available' : 'status-busy'}
+                    text={charger.available ? 'Available' : 'Busy'}
+                  />
+                </View>
+
+                {/* Location */}
+                <Text style={styles.addressText} numberOfLines={1}>
+                  <Ionicons name="location-outline" size={13} color={THEME.colors.textMuted} />{' '}
+                  {charger.address}, {charger.city}
+                </Text>
+
+                {/* Solar Pill */}
+                {charger.isSolarNetMetered && (
+                  <Badge
+                    variant="solar"
+                    solarPercentage={charger.solarPercentage || 85}
+                    style={{ marginBottom: 10 }}
+                  />
+                )}
+
+                {/* Specs Row */}
+                <View style={styles.specsRow}>
+                  <View style={styles.specItem}>
+                    <Text style={styles.specLabel}>Power</Text>
+                    <Text style={styles.specValue}>{charger.powerKw} kW</Text>
+                  </View>
+                  <View style={styles.specDivider} />
+                  <View style={styles.specItem}>
+                    <Text style={styles.specLabel}>Connector</Text>
+                    <Text style={styles.specValue}>{charger.connectorType}</Text>
+                  </View>
+                  <View style={styles.specDivider} />
+                  <View style={styles.specItem}>
+                    <Text style={styles.specLabel}>Tariff</Text>
+                    <Text style={styles.rateValue}>
+                      {formatPaisa(charger.ratePerKwhPaisa)}{' '}
+                      <Text style={styles.kwhUnit}>/ kWh</Text>
                     </Text>
                   </View>
                 </View>
 
-                <View
-                  style={[
-                    styles.statusPill,
-                    charger.available ? styles.statusAvail : styles.statusBusy,
-                  ]}
-                >
-                  <View
-                    style={[
-                      styles.statusDot,
-                      charger.available ? styles.dotAvail : styles.dotBusy,
-                    ]}
-                  />
-                  <Text
-                    style={[
-                      styles.statusLabel,
-                      charger.available ? styles.labelAvail : styles.labelBusy,
-                    ]}
-                  >
-                    {charger.available ? 'Available' : 'Busy'}
-                  </Text>
-                </View>
-              </View>
-
-              {/* Address */}
-              <Text style={styles.addressText} numberOfLines={1}>
-                <Ionicons name="location-outline" size={13} color={THEME.colors.textSecondary} /> {charger.address}, {charger.city}
-              </Text>
-
-              {/* Solar Net-Metered Indicator */}
-              {charger.isSolarNetMetered && (
-                <View style={styles.solarPill}>
-                  <Text style={styles.solarText}>
-                    ☀️ {charger.solarPercentage}% Solar Net-Metered ({charger.powerGrid || 'Green Solar'})
-                  </Text>
-                </View>
-              )}
-
-              {/* Specs & Pricing Grid */}
-              <View style={styles.specsRow}>
-                <View style={styles.specItem}>
-                  <Text style={styles.specLabel}>Power</Text>
-                  <Text style={styles.specValue}>{charger.powerKw} kW</Text>
-                </View>
-                <View style={styles.specDivider} />
-                <View style={styles.specItem}>
-                  <Text style={styles.specLabel}>Connector</Text>
-                  <Text style={styles.specValue}>{charger.connectorType}</Text>
-                </View>
-                <View style={styles.specDivider} />
-                <View style={styles.specItem}>
-                  <Text style={styles.specLabel}>Tariff</Text>
-                  <Text style={styles.rateValue}>{formatPaisa(charger.ratePerKwhPaisa)} <Text style={styles.kwhUnit}>/ kWh</Text></Text>
-                </View>
-              </View>
-
-              {/* Local Payment Badges */}
-              <View style={styles.paymentRow}>
-                <Text style={styles.paymentLabel}>Pay with:</Text>
-                {(charger.acceptedPayments || ['JazzCash', 'Easypaisa', 'Raast']).map((pay) => (
-                  <View key={pay} style={styles.payBadge}>
-                    <Text style={styles.payBadgeText}>{pay}</Text>
+                {/* Amenities Row (Chai, WiFi, Mosque, Restroom - Stitch Screen 1) */}
+                <View style={styles.amenitiesRow}>
+                  <View style={styles.amenityItem}>
+                    <Text style={styles.amenityIcon}>☕</Text>
+                    <Text style={styles.amenityText}>Chai</Text>
                   </View>
-                ))}
-                <Text style={styles.distanceText}>{charger.distanceKm} km away</Text>
-              </View>
+                  <View style={styles.amenityItem}>
+                    <Ionicons name="wifi" size={13} color={THEME.colors.primary} />
+                    <Text style={styles.amenityText}>Wi-Fi</Text>
+                  </View>
+                  <View style={styles.amenityItem}>
+                    <Text style={styles.amenityIcon}>🕌</Text>
+                    <Text style={styles.amenityText}>Prayer Room</Text>
+                  </View>
+                  <View style={styles.amenityItem}>
+                    <Ionicons name="man" size={13} color={THEME.colors.textSecondary} />
+                    <Text style={styles.amenityText}>Restroom</Text>
+                  </View>
+                </View>
 
-              {/* Action Buttons */}
-              <View style={styles.cardActions}>
-                <TouchableOpacity
-                  style={styles.detailsBtn}
-                  onPress={() => onSelectCharger(charger)}
-                >
-                  <Text style={styles.detailsBtnText}>View Details</Text>
-                </TouchableOpacity>
+                {/* Local Payment Badges */}
+                <View style={styles.paymentRow}>
+                  <Text style={styles.paymentLabel}>Pay with:</Text>
+                  {(charger.acceptedPayments || ['raast', 'jazzcash', 'easypaisa']).map((pay) => (
+                    <Badge
+                      key={pay}
+                      variant={`payment-${pay}` as any}
+                      text={pay.toUpperCase()}
+                    />
+                  ))}
+                  <Text style={styles.distanceText}>{charger.distanceKm} km away</Text>
+                </View>
 
-                <TouchableOpacity
-                  style={styles.chargeBtn}
-                  onPress={() => onInstantCharge(charger)}
-                >
-                  <Ionicons name="flash" size={15} color="#ffffff" style={{ marginRight: 4 }} />
-                  <Text style={styles.chargeBtnText}>Instant Charge</Text>
-                </TouchableOpacity>
+                {/* Action Buttons: 44px min touch target */}
+                <View style={styles.cardActions}>
+                  <TouchableOpacity
+                    style={styles.detailsBtn}
+                    onPress={() => onSelectCharger(charger)}
+                    accessibilityRole="button"
+                    accessibilityLabel="View Charger Details"
+                  >
+                    <Text style={styles.detailsBtnText}>View Details</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={[styles.chargeBtn, !charger.available && styles.chargeBtnDisabled]}
+                    onPress={() => onInstantCharge(charger)}
+                    accessibilityRole="button"
+                    accessibilityLabel="Instant Charge"
+                  >
+                    <Ionicons name="flash" size={15} color="#FFFFFF" style={{ marginRight: 6 }} />
+                    <Text style={styles.chargeBtnText}>Instant Charge</Text>
+                  </TouchableOpacity>
+                </View>
               </View>
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
-      )}
+            ))}
+          </ScrollView>
+        )}
+      </View>
     </View>
   );
 };
@@ -353,6 +382,15 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: THEME.colors.background,
+    alignItems: 'center',
+  },
+  responsiveShell: {
+    flex: 1,
+    width: '100%',
+    maxWidth: 480, // Mobile container guideline
+  },
+  responsiveShellTablet: {
+    maxWidth: 640,
   },
   headerSection: {
     backgroundColor: THEME.colors.surface,
@@ -367,41 +405,29 @@ const styles = StyleSheet.create({
     backgroundColor: THEME.colors.surfaceVariant,
     borderRadius: THEME.radii.lg,
     paddingHorizontal: 14,
-    paddingVertical: 9,
+    minHeight: 46,
     marginHorizontal: 16,
     gap: 10,
+    borderWidth: 1,
+    borderColor: THEME.colors.border,
   },
   searchInput: {
     flex: 1,
-    fontSize: 14,
+    fontSize: 13,
     color: THEME.colors.textPrimary,
+    minHeight: 44,
+  },
+  clearSearchBtn: {
+    padding: 6,
+    minHeight: 44,
+    minWidth: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   cityScroll: {
     paddingHorizontal: 16,
     paddingVertical: 10,
     gap: 8,
-  },
-  cityChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    borderRadius: THEME.radii.full,
-    backgroundColor: THEME.colors.surfaceVariant,
-    borderWidth: 1,
-    borderColor: THEME.colors.border,
-  },
-  activeCityChip: {
-    backgroundColor: THEME.colors.primary,
-    borderColor: THEME.colors.primary,
-  },
-  cityText: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: THEME.colors.textSecondary,
-  },
-  activeCityText: {
-    color: '#ffffff',
   },
   quickFilterRow: {
     flexDirection: 'row',
@@ -409,75 +435,71 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 16,
     paddingBottom: 4,
+    gap: 8,
   },
   filterScroll: {
     gap: 6,
-    paddingRight: 10,
-  },
-  filterChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: THEME.radii.sm,
-    backgroundColor: THEME.colors.surface,
-    borderWidth: 1,
-    borderColor: THEME.colors.border,
-  },
-  activeFilterChip: {
-    backgroundColor: THEME.colors.primaryLight,
-    borderColor: THEME.colors.primary,
-  },
-  filterText: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: THEME.colors.textSecondary,
-  },
-  activeFilterText: {
-    color: THEME.colors.primary,
+    paddingRight: 6,
   },
   modeToggle: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: THEME.radii.sm,
+    gap: 5,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: THEME.radii.md,
     backgroundColor: THEME.colors.primaryMint,
+    minHeight: 44,
   },
   modeToggleText: {
     fontSize: 12,
-    fontWeight: '700',
+    fontWeight: '800',
     color: THEME.colors.primary,
   },
   corridorBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
     backgroundColor: THEME.colors.primaryDark,
     marginHorizontal: 16,
     marginTop: 10,
-    borderRadius: THEME.radii.md,
-    padding: 12,
-    gap: 10,
+    borderRadius: THEME.radii.lg,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.15)',
+    ...THEME.shadows.card,
+  },
+  corridorLeft: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 12,
   },
   corridorIcon: {
-    width: 28,
-    height: 28,
+    width: 32,
+    height: 32,
     borderRadius: THEME.radii.full,
     backgroundColor: THEME.colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
+    marginTop: 2,
+  },
+  corridorTextWrap: {
+    flex: 1,
+  },
+  corridorHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    flexWrap: 'wrap',
+    gap: 6,
+    marginBottom: 4,
   },
   corridorTitle: {
-    color: '#ffffff',
-    fontSize: 12,
-    fontWeight: '700',
+    color: '#FFFFFF',
+    fontSize: 13,
+    fontWeight: '800',
   },
   corridorSub: {
     color: THEME.colors.primaryLight,
-    fontSize: 10,
-    marginTop: 2,
-    lineHeight: 14,
+    fontSize: 11,
+    lineHeight: 16,
   },
   listContainer: {
     flex: 1,
@@ -488,13 +510,59 @@ const styles = StyleSheet.create({
   },
   resultCount: {
     fontSize: 12,
-    fontWeight: '600',
+    fontWeight: '700',
     color: THEME.colors.textSecondary,
     marginBottom: 12,
   },
+  hostPromoCard: {
+    backgroundColor: '#FEF9C3',
+    borderRadius: THEME.radii.lg,
+    padding: 14,
+    marginBottom: 14,
+    borderWidth: 1,
+    borderColor: '#FDE047',
+    gap: 12,
+  },
+  hostPromoLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  hostPromoIconBadge: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  hostPromoTitle: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#713F12',
+  },
+  hostPromoSub: {
+    fontSize: 11,
+    color: '#854D0E',
+    marginTop: 2,
+    lineHeight: 16,
+  },
+  hostPromoBtn: {
+    backgroundColor: '#CA8A04',
+    paddingVertical: 10,
+    borderRadius: THEME.radii.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 44,
+  },
+  hostPromoBtnText: {
+    fontSize: 13,
+    fontWeight: '800',
+    color: '#FFFFFF',
+  },
   card: {
     backgroundColor: THEME.colors.surface,
-    borderRadius: THEME.radii.lg,
+    borderRadius: THEME.radii.xl,
     padding: 16,
     marginBottom: 14,
     borderWidth: 1,
@@ -512,6 +580,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     flex: 1,
+    marginRight: 8,
   },
   avatar: {
     width: 44,
@@ -526,69 +595,19 @@ const styles = StyleSheet.create({
   },
   cardTitle: {
     fontSize: 15,
-    fontWeight: '700',
+    fontWeight: '800',
     color: THEME.colors.textPrimary,
   },
-  verifiedBadge: {},
   hostName: {
     fontSize: 12,
     color: THEME.colors.textSecondary,
     marginTop: 2,
-  },
-  statusPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: THEME.radii.full,
-    gap: 5,
-  },
-  statusAvail: {
-    backgroundColor: THEME.colors.successBg,
-  },
-  statusBusy: {
-    backgroundColor: THEME.colors.errorBg,
-  },
-  statusDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-  },
-  dotAvail: {
-    backgroundColor: THEME.colors.success,
-  },
-  dotBusy: {
-    backgroundColor: THEME.colors.error,
-  },
-  statusLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  labelAvail: {
-    color: THEME.colors.success,
-  },
-  labelBusy: {
-    color: THEME.colors.error,
+    fontWeight: '500',
   },
   addressText: {
     fontSize: 12,
     color: THEME.colors.textSecondary,
     marginBottom: 8,
-  },
-  solarPill: {
-    alignSelf: 'flex-start',
-    backgroundColor: THEME.colors.solarAmberBg,
-    borderWidth: 1,
-    borderColor: THEME.colors.solarAmberBorder,
-    borderRadius: THEME.radii.sm,
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    marginBottom: 10,
-  },
-  solarText: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: THEME.colors.solarAmber,
   },
   specsRow: {
     flexDirection: 'row',
@@ -611,24 +630,46 @@ const styles = StyleSheet.create({
   specLabel: {
     fontSize: 10,
     color: THEME.colors.textMuted,
-    fontWeight: '600',
+    fontWeight: '700',
     textTransform: 'uppercase',
   },
   specValue: {
     fontSize: 14,
-    fontWeight: '700',
+    fontWeight: '800',
     color: THEME.colors.textPrimary,
     marginTop: 2,
   },
   rateValue: {
     fontSize: 14,
-    fontWeight: '800',
+    fontWeight: '900',
     color: THEME.colors.primary,
     marginTop: 2,
   },
   kwhUnit: {
     fontSize: 10,
-    fontWeight: '400',
+    fontWeight: '500',
+    color: THEME.colors.textSecondary,
+  },
+  amenitiesRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 6,
+    marginBottom: 8,
+    borderBottomWidth: 1,
+    borderBottomColor: THEME.colors.borderLight,
+  },
+  amenityItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  amenityIcon: {
+    fontSize: 13,
+  },
+  amenityText: {
+    fontSize: 11,
+    fontWeight: '600',
     color: THEME.colors.textSecondary,
   },
   paymentRow: {
@@ -636,27 +677,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 14,
     gap: 6,
+    flexWrap: 'wrap',
   },
   paymentLabel: {
     fontSize: 11,
     color: THEME.colors.textMuted,
     marginRight: 2,
   },
-  payBadge: {
-    backgroundColor: THEME.colors.surface,
-    borderWidth: 1,
-    borderColor: THEME.colors.border,
-    borderRadius: THEME.radii.xs,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-  },
-  payBadgeText: {
-    fontSize: 10,
-    fontWeight: '600',
-    color: THEME.colors.textSecondary,
-  },
   distanceText: {
     fontSize: 11,
+    fontWeight: '600',
     color: THEME.colors.textMuted,
     marginLeft: 'auto',
   },
@@ -666,32 +696,38 @@ const styles = StyleSheet.create({
   },
   detailsBtn: {
     flex: 1,
-    paddingVertical: 11,
-    borderRadius: THEME.radii.md,
-    borderWidth: 1,
+    paddingVertical: 12,
+    borderRadius: THEME.radii.lg,
+    borderWidth: 1.5,
     borderColor: THEME.colors.border,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: THEME.colors.surface,
+    minHeight: 44,
   },
   detailsBtnText: {
     fontSize: 13,
-    fontWeight: '600',
+    fontWeight: '700',
     color: THEME.colors.textPrimary,
   },
   chargeBtn: {
     flex: 1.2,
     flexDirection: 'row',
-    paddingVertical: 11,
-    borderRadius: THEME.radii.md,
+    paddingVertical: 12,
+    borderRadius: THEME.radii.lg,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: THEME.colors.primary,
+    minHeight: 44,
+    ...THEME.shadows.card,
+  },
+  chargeBtnDisabled: {
+    backgroundColor: THEME.colors.surfaceDim,
   },
   chargeBtnText: {
     fontSize: 13,
-    fontWeight: '700',
-    color: '#ffffff',
+    fontWeight: '800',
+    color: '#FFFFFF',
   },
   mapContainer: {
     flex: 1,
@@ -699,13 +735,30 @@ const styles = StyleSheet.create({
   },
   mapGrid: {
     flex: 1,
-    backgroundColor: '#e5e7eb',
+    backgroundColor: '#E2E8F0',
     position: 'relative',
   },
   userLocationMarker: {
     position: 'absolute',
     top: '40%',
     left: '45%',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  userRing: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: 'rgba(13, 92, 58, 0.25)',
+    position: 'absolute',
+  },
+  userDot: {
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    backgroundColor: THEME.colors.primary,
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
   },
   mapPin: {
     position: 'absolute',
@@ -714,9 +767,9 @@ const styles = StyleSheet.create({
   pinBubble: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 2,
+    gap: 3,
     paddingHorizontal: 8,
-    paddingVertical: 4,
+    paddingVertical: 5,
     borderRadius: THEME.radii.full,
     ...THEME.shadows.card,
   },
@@ -727,36 +780,41 @@ const styles = StyleSheet.create({
     backgroundColor: THEME.colors.error,
   },
   pinText: {
-    color: '#ffffff',
+    color: '#FFFFFF',
     fontSize: 11,
-    fontWeight: '700',
+    fontWeight: '800',
   },
   pinLabel: {
     fontSize: 10,
-    fontWeight: '600',
+    fontWeight: '700',
     color: THEME.colors.textPrimary,
-    backgroundColor: '#ffffff',
-    paddingHorizontal: 4,
-    borderRadius: 3,
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 5,
+    paddingVertical: 2,
+    borderRadius: 4,
     marginTop: 2,
+    borderWidth: 0.5,
+    borderColor: THEME.colors.border,
   },
   mapBottomCard: {
     position: 'absolute',
     bottom: 20,
     left: 16,
     right: 16,
-    backgroundColor: '#ffffff',
-    borderRadius: THEME.radii.md,
-    padding: 12,
+    backgroundColor: '#FFFFFF',
+    borderRadius: THEME.radii.lg,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: THEME.colors.border,
     ...THEME.shadows.elevated,
   },
   mapCardTitle: {
-    fontSize: 13,
-    fontWeight: '700',
+    fontSize: 14,
+    fontWeight: '800',
     color: THEME.colors.textPrimary,
   },
   mapCardSub: {
-    fontSize: 11,
+    fontSize: 12,
     color: THEME.colors.textSecondary,
     marginTop: 2,
   },

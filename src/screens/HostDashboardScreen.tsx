@@ -6,11 +6,12 @@ import {
   ScrollView,
   TouchableOpacity,
   Switch,
-  TextInput,
   Alert,
+  useWindowDimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { THEME } from '../theme';
+import { Stepper, Button, Input } from '../components/ui';
 
 interface PendingRequest {
   id: string;
@@ -47,16 +48,22 @@ const INITIAL_REQUESTS: PendingRequest[] = [
 ];
 
 export const HostDashboardScreen: React.FC = () => {
+  const { width } = useWindowDimensions();
+  const isTablet = width >= 768;
+
   const [isAvailable, setIsAvailable] = useState(true);
   const [autoApprove, setAutoApprove] = useState(false);
-  const [ratePerKwh, setRatePerKwh] = useState('65');
-  const [unattendedFee, setUnattendedFee] = useState('150');
+  const [ratePerKwh, setRatePerKwh] = useState(65);
+  const [unattendedFee, setUnattendedFee] = useState(150);
   const [bankTitle, setBankTitle] = useState('Hamza Khan');
   const [iban, setIban] = useState('PK89MEZN00012345678901');
   const [requests, setRequests] = useState<PendingRequest[]>(INITIAL_REQUESTS);
 
   const handleApprove = (req: PendingRequest) => {
-    Alert.alert('Booking Approved', `Confirmed slot for ${req.driverName}. PKR ${req.estEarningPkr} reserved.`);
+    Alert.alert(
+      'Booking Approved & Gate Code Sent',
+      `Confirmed slot for ${req.driverName} (${req.plate}). Digital gate pass and PIN dispatched via SMS/WhatsApp. ₨ ${req.estEarningPkr} reserved via Raast.`
+    );
     setRequests(requests.filter((r) => r.id !== req.id));
   };
 
@@ -65,218 +72,281 @@ export const HostDashboardScreen: React.FC = () => {
     setRequests(requests.filter((r) => r.id !== id));
   };
 
+  const handleDownloadSlips = () => {
+    Alert.alert(
+      'Tax & Payout Slips',
+      'Generating FBR withholding tax certificate and Raast monthly settlement statement (PDF)...'
+    );
+  };
+
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      {/* Earnings Overview Card */}
-      <View style={styles.earningsCard}>
-        <View style={styles.earningsHeader}>
-          <Text style={styles.cardHeaderTitle}>HOST REVENUE & IMPACT</Text>
-          <View style={styles.ratingBadge}>
-            <Ionicons name="star" size={12} color="#f59e0b" />
-            <Text style={styles.ratingText}>4.9 ★ (42 reviews)</Text>
-          </View>
-        </View>
-
-        <Text style={styles.earningsAmount}>₨ 48,650 <Text style={styles.pkrTag}>PKR</Text></Text>
-        <Text style={styles.earningsSubtitle}>
-          Total payout earned this month • Settled automatically via Raast
-        </Text>
-
-        <View style={styles.statsRow}>
-          <View style={styles.statBox}>
-            <Text style={styles.statVal}>864 kWh</Text>
-            <Text style={styles.statLbl}>Solar Energy Shared</Text>
-          </View>
-          <View style={styles.statBox}>
-            <Text style={styles.statVal}>34</Text>
-            <Text style={styles.statLbl}>Sessions Hosted</Text>
-          </View>
-          <View style={styles.statBox}>
-            <Text style={styles.statVal}>780 kg</Text>
-            <Text style={styles.statLbl}>CO₂ Prevented</Text>
-          </View>
-        </View>
-      </View>
-
-      {/* Real-time Solar & Power Hub Card */}
-      <View style={styles.solarCard}>
-        <View style={styles.solarCardHeader}>
-          <View style={styles.solarIconBadge}>
-            <Text style={{ fontSize: 16 }}>☀️</Text>
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.solarTitle}>20kW On-Grid Solar Array</Text>
-            <Text style={styles.solarSub}>LESCO Net-Metering Active • Peak Generation</Text>
-          </View>
-          <View style={styles.liveGenerationBadge}>
-            <Text style={styles.liveGenerationText}>14.2 kW Live</Text>
-          </View>
-        </View>
-
-        <View style={styles.solarMetricsGrid}>
-          <View style={styles.solarMetric}>
-            <Text style={styles.solarMetricLbl}>EV Charger Draw</Text>
-            <Text style={styles.solarMetricVal}>6.8 kW</Text>
-            <Text style={styles.solarMetricSub}>Supplied to Chargee</Text>
-          </View>
-          <View style={styles.solarDivider} />
-          <View style={styles.solarMetric}>
-            <Text style={styles.solarMetricLbl}>Home Consumption</Text>
-            <Text style={styles.solarMetricVal}>3.2 kW</Text>
-            <Text style={styles.solarMetricSub}>Fans, ACs & Lights</Text>
-          </View>
-          <View style={styles.solarDivider} />
-          <View style={styles.solarMetric}>
-            <Text style={styles.solarMetricLbl}>Export to LESCO</Text>
-            <Text style={styles.solarMetricValGreen}>+4.2 kW</Text>
-            <Text style={styles.solarMetricSub}>Net Metering Credits</Text>
-          </View>
-        </View>
-      </View>
-
-      {/* Pending Chargee Requests */}
-      <View style={styles.sectionHeaderRow}>
-        <Text style={styles.sectionTitle}>Pending Chargee Requests ({requests.length})</Text>
-      </View>
-
-      {requests.length === 0 ? (
-        <View style={styles.emptyRequests}>
-          <Ionicons name="checkmark-done-circle-outline" size={32} color={THEME.colors.primary} />
-          <Text style={styles.emptyRequestsText}>All pending booking requests approved!</Text>
-        </View>
-      ) : (
-        requests.map((req) => (
-          <View key={req.id} style={styles.requestCard}>
-            <View style={styles.reqHeader}>
-              <View>
-                <Text style={styles.reqDriver}>{req.driverName}</Text>
-                <Text style={styles.reqVehicle}>{req.vehicle} ({req.plate})</Text>
-              </View>
-              <View style={styles.earningBadge}>
-                <Text style={styles.earningText}>+₨ {req.estEarningPkr}</Text>
+    <View style={styles.container}>
+      <View style={[styles.responsiveShell, isTablet && styles.responsiveShellTablet]}>
+        <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
+          {/* Top Host Station Header (Stitch Screen 3) */}
+          <View style={styles.hostHeaderCard}>
+            <View style={styles.hostHeaderLeft}>
+              <Text style={styles.stationTitle}>DHA Phase 5 Solar Hub</Text>
+              <View style={styles.ratingRow}>
+                <Ionicons name="star" size={13} color="#F59E0B" />
+                <Text style={styles.ratingText}>4.9 ★ (42 community reviews)</Text>
               </View>
             </View>
 
-            <View style={styles.reqDetailsRow}>
-              <Text style={styles.reqTime}>
-                <Ionicons name="time-outline" size={13} color={THEME.colors.textSecondary} /> {req.timeSlot} ({req.duration})
+            {/* Visibility Toggle */}
+            <View style={styles.toggleWrap}>
+              <Text style={styles.toggleLabel}>
+                {isAvailable ? 'Visible' : 'Hidden'}
               </Text>
-              <Text style={styles.reqKwh}>~{req.estKwh} kWh</Text>
-            </View>
-
-            <View style={styles.reqActions}>
-              <TouchableOpacity
-                style={styles.declineBtn}
-                onPress={() => handleDecline(req.id)}
-              >
-                <Text style={styles.declineText}>Decline</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.approveBtn}
-                onPress={() => handleApprove(req)}
-              >
-                <Ionicons name="checkmark" size={16} color="#ffffff" style={{ marginRight: 4 }} />
-                <Text style={styles.approveText}>Approve Slot</Text>
-              </TouchableOpacity>
+              <Switch
+                value={isAvailable}
+                onValueChange={setIsAvailable}
+                trackColor={{ false: '#CBD5E1', true: '#A7F3D0' }}
+                thumbColor={isAvailable ? THEME.colors.primary : '#94A3B8'}
+              />
             </View>
           </View>
-        ))
-      )}
 
-      {/* Charger Settings & Pricing */}
-      <View style={styles.card}>
-        <Text style={styles.cardTitle}>Charger Hardware & Tariff</Text>
+          {/* Monthly Revenue & Impact Hero Card (Emerald Gradient - Stitch Screen 3) */}
+          <View style={styles.revenueCard}>
+            <View style={styles.revenueHeader}>
+              <Text style={styles.cardHeaderTitle}>HOST REVENUE & IMPACT</Text>
+              <View style={styles.growthBadge}>
+                <Ionicons name="arrow-up" size={12} color="#D1FAE5" />
+                <Text style={styles.growthText}>+18% vs last month</Text>
+              </View>
+            </View>
 
-        <View style={styles.toggleRow}>
-          <View style={styles.toggleTextGroup}>
-            <Text style={styles.settingTitle}>Public Network Visibility</Text>
-            <Text style={styles.settingSub}>
-              {isAvailable ? 'Visible to drivers in Lahore & DHA' : 'Temporarily hidden'}
+            <Text style={styles.earningsAmount}>
+              ₨ 48,650 <Text style={styles.pkrTag}>PKR</Text>
             </Text>
-          </View>
-          <Switch
-            value={isAvailable}
-            onValueChange={setIsAvailable}
-            trackColor={{ false: '#d1d5db', true: THEME.colors.primaryLight }}
-            thumbColor={isAvailable ? THEME.colors.primary : '#9ca3af'}
-          />
-        </View>
-
-        <View style={styles.toggleRow}>
-          <View style={styles.toggleTextGroup}>
-            <Text style={styles.settingTitle}>Instant Auto-Accept</Text>
-            <Text style={styles.settingSub}>
-              Automatically approve bookings during off-peak hours
+            <Text style={styles.earningsSubtitle}>
+              Total payout earned this month • Settled automatically via Raast into Meezan Bank
             </Text>
+
+            {/* 3 Metric Blocks */}
+            <View style={styles.statsRow}>
+              <View style={styles.statBox}>
+                <Text style={styles.statVal}>864 kWh</Text>
+                <Text style={styles.statLbl}>Solar Shared</Text>
+              </View>
+              <View style={styles.statDivider} />
+              <View style={styles.statBox}>
+                <Text style={styles.statVal}>34</Text>
+                <Text style={styles.statLbl}>Sessions</Text>
+              </View>
+              <View style={styles.statDivider} />
+              <View style={styles.statBox}>
+                <Text style={styles.statVal}>780 kg</Text>
+                <Text style={styles.statLbl}>CO₂ Saved</Text>
+              </View>
+            </View>
+
+            {/* Download Slips Link */}
+            <TouchableOpacity
+              style={styles.downloadLink}
+              onPress={handleDownloadSlips}
+              accessibilityRole="button"
+              accessibilityLabel="Download Tax and Payout Slips"
+            >
+              <Ionicons name="document-text-outline" size={16} color="#D1FAE5" />
+              <Text style={styles.downloadText}>Download Tax & Payout Slips (PDF)</Text>
+            </TouchableOpacity>
           </View>
-          <Switch
-            value={autoApprove}
-            onValueChange={setAutoApprove}
-            trackColor={{ false: '#d1d5db', true: THEME.colors.primaryLight }}
-            thumbColor={autoApprove ? THEME.colors.primary : '#9ca3af'}
-          />
-        </View>
 
-        <Text style={styles.inputLabel}>CHARGING TARIFF (PKR PER kWh)</Text>
-        <TextInput
-          style={styles.input}
-          value={ratePerKwh}
-          onChangeText={setRatePerKwh}
-          keyboardType="numeric"
-          placeholder="e.g. 65"
-        />
-        <Text style={styles.inputHint}>
-          Recommended for Lahore DHA: ₨ 55 - 75 / kWh to cover solar capital + healthy host profit.
-        </Text>
+          {/* Real-time 20kW Solar Array Inverter Hub (Stitch Screen 3) */}
+          <View style={styles.solarHubCard}>
+            <View style={styles.solarHubHeader}>
+              <View style={styles.solarBadgeIcon}>
+                <Text style={{ fontSize: 16 }}>☀️</Text>
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.solarHubTitle}>20kW On-Grid Solar Array</Text>
+                <Text style={styles.solarHubSub}>
+                  LESCO Net-Metering Active • Peak Generation
+                </Text>
+              </View>
+              <View style={styles.inverterLiveBadge}>
+                <View style={styles.inverterLiveDot} />
+                <Text style={styles.inverterLiveText}>14.2 kW</Text>
+              </View>
+            </View>
 
-        <Text style={styles.inputLabel}>IDLE PARKING FEE (PKR PER HOUR)</Text>
-        <TextInput
-          style={styles.input}
-          value={unattendedFee}
-          onChangeText={setUnattendedFee}
-          keyboardType="numeric"
-          placeholder="e.g. 150"
-        />
+            {/* 4 Inverter Telemetry Blocks */}
+            <View style={styles.inverterGrid}>
+              <View style={styles.inverterBox}>
+                <Text style={styles.inverterLabel}>Live Gen</Text>
+                <Text style={styles.inverterVal}>14.2 kW</Text>
+                <Text style={styles.inverterSub}>Solar Panels</Text>
+              </View>
+              <View style={styles.inverterBox}>
+                <Text style={styles.inverterLabel}>EV Draw</Text>
+                <Text style={styles.inverterVal}>6.8 kW</Text>
+                <Text style={styles.inverterSub}>Guest Car</Text>
+              </View>
+              <View style={styles.inverterBox}>
+                <Text style={styles.inverterLabel}>Home Draw</Text>
+                <Text style={styles.inverterVal}>3.2 kW</Text>
+                <Text style={styles.inverterSub}>Residence</Text>
+              </View>
+              <View style={styles.inverterBox}>
+                <Text style={styles.inverterLabel}>Net Export</Text>
+                <Text style={[styles.inverterVal, { color: THEME.colors.primary }]}>+4.2 kW</Text>
+                <Text style={styles.inverterSub}>LESCO Credit</Text>
+              </View>
+            </View>
 
-        <TouchableOpacity
-          style={styles.saveBtn}
-          onPress={() => Alert.alert('Rates Saved', 'Your charging rates have been updated across Charge.pk network.')}
-        >
-          <Text style={styles.saveBtnText}>Update Tariff & Policy</Text>
-        </TouchableOpacity>
+            {/* Profit margin insight */}
+            <View style={styles.solarProfitNote}>
+              <Ionicons name="sparkles" size={14} color={THEME.colors.solarAmber} />
+              <Text style={styles.solarProfitText}>
+                ₨ {ratePerKwh}/kWh guest rate yields +₨ {(ratePerKwh - 27)}/kWh net profit over levelized solar capital cost.
+              </Text>
+            </View>
+          </View>
+
+          {/* Pending Driver Booking Requests (Stitch Screen 3) */}
+          <Text style={styles.sectionHeader}>
+            PENDING CHARGEE REQUESTS ({requests.length})
+          </Text>
+
+          {requests.length === 0 ? (
+            <View style={styles.emptyRequests}>
+              <Ionicons name="checkmark-circle-outline" size={32} color={THEME.colors.success} />
+              <Text style={styles.emptyRequestsText}>
+                All booking requests handled! New requests will notify you immediately.
+              </Text>
+            </View>
+          ) : (
+            requests.map((req) => (
+              <View key={req.id} style={styles.requestCard}>
+                <View style={styles.reqHeader}>
+                  <View>
+                    <Text style={styles.reqDriverName}>{req.driverName}</Text>
+                    <Text style={styles.reqVehicle}>
+                      {req.vehicle} ({req.plate})
+                    </Text>
+                  </View>
+                  <View style={styles.estEarningBadge}>
+                    <Text style={styles.estEarningText}>+₨ {req.estEarningPkr}</Text>
+                  </View>
+                </View>
+
+                <View style={styles.reqDetailsRow}>
+                  <View style={styles.reqDetailItem}>
+                    <Ionicons name="time-outline" size={14} color={THEME.colors.textSecondary} />
+                    <Text style={styles.reqDetailText}>{req.timeSlot}</Text>
+                  </View>
+                  <View style={styles.reqDetailItem}>
+                    <Ionicons name="flash-outline" size={14} color={THEME.colors.primary} />
+                    <Text style={styles.reqDetailText}>~{req.estKwh} kWh</Text>
+                  </View>
+                </View>
+
+                {/* Actions: Decline & Approve & Send Gate Code */}
+                <View style={styles.reqActions}>
+                  <TouchableOpacity
+                    style={styles.declineBtn}
+                    onPress={() => handleDecline(req.id)}
+                    accessibilityRole="button"
+                    accessibilityLabel="Decline booking request"
+                  >
+                    <Text style={styles.declineText}>Decline</Text>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    style={styles.approveBtn}
+                    onPress={() => handleApprove(req)}
+                    accessibilityRole="button"
+                    accessibilityLabel="Approve and send gate code"
+                  >
+                    <Ionicons name="key-outline" size={15} color="#FFFFFF" style={{ marginRight: 6 }} />
+                    <Text style={styles.approveText}>Approve & Send Gate Code</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            ))
+          )}
+
+          {/* Charger Hardware & Tariff Settings (Stitch Screen 3) */}
+          <Text style={styles.sectionHeader}>CHARGER HARDWARE & TARIFF SETTINGS</Text>
+          <View style={styles.settingsCard}>
+            <View style={styles.settingToggleRow}>
+              <View style={{ flex: 1, paddingRight: 10 }}>
+                <Text style={styles.settingTitle}>Instant Auto-Accept</Text>
+                <Text style={styles.settingSub}>
+                  Automatically approve verified bookings during off-peak hours (10:00 - 17:00)
+                </Text>
+              </View>
+              <Switch
+                value={autoApprove}
+                onValueChange={setAutoApprove}
+                trackColor={{ false: '#CBD5E1', true: '#A7F3D0' }}
+                thumbColor={autoApprove ? THEME.colors.primary : '#94A3B8'}
+              />
+            </View>
+
+            {/* Steppers */}
+            <Stepper
+              label="CHARGING TARIFF (PKR PER kWh)"
+              value={ratePerKwh}
+              onChange={setRatePerKwh}
+              min={40}
+              max={120}
+              step={5}
+              prefix="₨ "
+              unit="/ kWh"
+            />
+            <Text style={styles.tariffHint}>
+              Recommended: ₨ 55 - 75 / kWh to cover solar capital + healthy host profit.
+            </Text>
+
+            <Stepper
+              label="IDLE PARKING FEE (PKR PER HOUR)"
+              value={unattendedFee}
+              onChange={setUnattendedFee}
+              min={50}
+              max={500}
+              step={25}
+              prefix="₨ "
+              unit="/ hr"
+            />
+
+            <Button
+              title="Update Tariff & Policy"
+              onPress={() => Alert.alert('Updated', 'Charger rates and access policies saved!')}
+              variant="primary"
+              style={{ marginTop: 14 }}
+            />
+          </View>
+
+          {/* Instant Payout Settings (Raast / 1Link - Stitch Screen 3) */}
+          <Text style={styles.sectionHeader}>INSTANT PAYOUT ACCOUNT (RAAST / 1LINK)</Text>
+          <View style={styles.bankCard}>
+            <Input
+              label="ACCOUNT TITLE"
+              value={bankTitle}
+              onChangeText={setBankTitle}
+              leftIcon={<Ionicons name="person-outline" size={18} color={THEME.colors.textMuted} />}
+            />
+
+            <Input
+              label="RAAST ID / IBAN (24 CHARACTERS)"
+              value={iban}
+              onChangeText={setIban}
+              leftIcon={<Ionicons name="card-outline" size={18} color={THEME.colors.textMuted} />}
+              helperText="State Bank 10-minute automated payout settlement directly into Meezan Bank."
+            />
+
+            <Button
+              title="Save Bank Account"
+              onPress={() => Alert.alert('Saved', 'Bank payout credentials verified!')}
+              variant="secondary"
+            />
+          </View>
+        </ScrollView>
       </View>
-
-      {/* Raast & Bank Settlement */}
-      <View style={styles.card}>
-        <Text style={styles.cardTitle}>Instant Payout (Raast / 1Link)</Text>
-
-        <Text style={styles.inputLabel}>ACCOUNT TITLE</Text>
-        <TextInput
-          style={styles.input}
-          value={bankTitle}
-          onChangeText={setBankTitle}
-        />
-
-        <Text style={styles.inputLabel}>RAAST ID / IBAN (24 CHARACTERS)</Text>
-        <TextInput
-          style={styles.input}
-          value={iban}
-          onChangeText={setIban}
-          autoCapitalize="characters"
-        />
-        <Text style={styles.inputHint}>
-          Payouts settle automatically into your Pakistani bank account within 10 minutes of session completion.
-        </Text>
-
-        <TouchableOpacity
-          style={styles.saveBtn}
-          onPress={() => Alert.alert('Bank Updated', 'Your Raast payout details are verified and active.')}
-        >
-          <Text style={styles.saveBtnText}>Save Bank Account</Text>
-        </TouchableOpacity>
-      </View>
-    </ScrollView>
+    </View>
   );
 };
 
@@ -284,192 +354,290 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: THEME.colors.background,
+    alignItems: 'center',
+  },
+  responsiveShell: {
+    flex: 1,
+    width: '100%',
+    maxWidth: 480, // Mobile container rule
+  },
+  responsiveShellTablet: {
+    maxWidth: 640,
+  },
+  scroll: {
+    flex: 1,
   },
   content: {
     padding: 16,
     paddingBottom: 90,
   },
-  earningsCard: {
-    backgroundColor: THEME.colors.primaryDark,
-    borderRadius: THEME.radii.xl,
-    padding: 20,
+  hostHeaderCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: THEME.colors.surface,
+    borderRadius: THEME.radii.lg,
+    padding: 16,
     marginBottom: 14,
+    borderWidth: 1,
+    borderColor: THEME.colors.border,
     ...THEME.shadows.card,
   },
-  earningsHeader: {
+  hostHeaderLeft: {
+    flex: 1,
+  },
+  stationTitle: {
+    fontSize: 16,
+    fontWeight: '900',
+    color: THEME.colors.textPrimary,
+  },
+  ratingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginTop: 4,
+  },
+  ratingText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: THEME.colors.textSecondary,
+  },
+  toggleWrap: {
+    alignItems: 'flex-end',
+    gap: 2,
+  },
+  toggleLabel: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: THEME.colors.textMuted,
+    textTransform: 'uppercase',
+  },
+  revenueCard: {
+    backgroundColor: THEME.colors.primaryDark,
+    borderRadius: THEME.radii.xl,
+    padding: 18,
+    marginBottom: 14,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.15)',
+    ...THEME.shadows.elevated,
+  },
+  revenueHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 8,
+    marginBottom: 6,
   },
   cardHeaderTitle: {
     fontSize: 11,
     fontWeight: '800',
     color: THEME.colors.primaryLight,
-    letterSpacing: 1,
+    letterSpacing: 0.8,
   },
-  ratingBadge: {
+  growthBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    backgroundColor: 'rgba(255,255,255,0.1)',
+    gap: 3,
+    backgroundColor: 'rgba(52, 211, 153, 0.2)',
     paddingHorizontal: 8,
     paddingVertical: 3,
     borderRadius: THEME.radii.full,
   },
-  ratingText: {
+  growthText: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#ffffff',
+    color: '#D1FAE5',
   },
   earningsAmount: {
     fontSize: 32,
     fontWeight: '900',
-    color: '#ffffff',
+    color: '#FFFFFF',
     marginTop: 4,
+    letterSpacing: -0.5,
   },
   pkrTag: {
     fontSize: 16,
-    fontWeight: '600',
+    fontWeight: '700',
     color: THEME.colors.primaryLight,
   },
   earningsSubtitle: {
-    fontSize: 12,
+    fontSize: 11,
     color: THEME.colors.primaryLight,
     marginTop: 4,
-    marginBottom: 16,
+    lineHeight: 16,
   },
   statsRow: {
     flexDirection: 'row',
+    alignItems: 'center',
     justifyContent: 'space-between',
-    paddingTop: 16,
-    borderTopWidth: 1,
-    borderTopColor: 'rgba(255,255,255,0.15)',
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    borderRadius: THEME.radii.lg,
+    paddingVertical: 12,
+    paddingHorizontal: 8,
+    marginTop: 16,
   },
   statBox: {
-    alignItems: 'center',
     flex: 1,
+    alignItems: 'center',
+  },
+  statDivider: {
+    width: 1,
+    height: 24,
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
   },
   statVal: {
     fontSize: 16,
-    fontWeight: '800',
-    color: '#ffffff',
+    fontWeight: '900',
+    color: '#FFFFFF',
   },
   statLbl: {
     fontSize: 10,
     color: THEME.colors.primaryLight,
+    fontWeight: '600',
     marginTop: 2,
-    textAlign: 'center',
   },
-  solarCard: {
+  downloadLink: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingTop: 14,
+    marginTop: 12,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255, 255, 255, 0.12)',
+    minHeight: 44, // Touch target
+  },
+  downloadText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#D1FAE5',
+  },
+  solarHubCard: {
     backgroundColor: THEME.colors.solarAmberBg,
-    borderRadius: THEME.radii.lg,
+    borderRadius: THEME.radii.xl,
     padding: 16,
     marginBottom: 14,
     borderWidth: 1,
     borderColor: THEME.colors.solarAmberBorder,
   },
-  solarCardHeader: {
+  solarHubHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
     marginBottom: 12,
   },
-  solarIconBadge: {
-    width: 32,
-    height: 32,
-    borderRadius: THEME.radii.md,
-    backgroundColor: '#ffffff',
+  solarBadgeIcon: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  solarTitle: {
+  solarHubTitle: {
     fontSize: 14,
     fontWeight: '800',
     color: THEME.colors.solarAmber,
   },
-  solarSub: {
+  solarHubSub: {
     fontSize: 11,
-    color: '#78350f',
+    color: '#78350F',
+    fontWeight: '500',
   },
-  liveGenerationBadge: {
+  inverterLiveBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
     backgroundColor: THEME.colors.solarAmber,
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: THEME.radii.full,
   },
-  liveGenerationText: {
-    color: '#ffffff',
+  inverterLiveDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: '#FEF3C7',
+  },
+  inverterLiveText: {
+    color: '#FFFFFF',
     fontSize: 11,
     fontWeight: '800',
   },
-  solarMetricsGrid: {
+  inverterGrid: {
     flexDirection: 'row',
-    backgroundColor: '#ffffff',
-    borderRadius: THEME.radii.md,
-    padding: 12,
-    alignItems: 'center',
-  },
-  solarMetric: {
-    flex: 1,
-    alignItems: 'center',
-  },
-  solarDivider: {
-    width: 1,
-    height: 28,
-    backgroundColor: THEME.colors.border,
-  },
-  solarMetricLbl: {
-    fontSize: 9,
-    color: THEME.colors.textMuted,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-  },
-  solarMetricVal: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: THEME.colors.textPrimary,
-    marginTop: 2,
-  },
-  solarMetricValGreen: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: THEME.colors.primary,
-    marginTop: 2,
-  },
-  solarMetricSub: {
-    fontSize: 9,
-    color: THEME.colors.textSecondary,
-    marginTop: 1,
-    textAlign: 'center',
-  },
-  sectionHeaderRow: {
+    flexWrap: 'wrap',
+    gap: 8,
     marginBottom: 10,
   },
-  sectionTitle: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: THEME.colors.textPrimary,
-  },
-  emptyRequests: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: THEME.colors.surface,
-    padding: 16,
+  inverterBox: {
+    width: '48%',
+    backgroundColor: '#FFFFFF',
     borderRadius: THEME.radii.md,
-    marginBottom: 14,
+    padding: 10,
     borderWidth: 1,
     borderColor: THEME.colors.border,
+  },
+  inverterLabel: {
+    fontSize: 9,
+    fontWeight: '700',
+    color: THEME.colors.textMuted,
+    textTransform: 'uppercase',
+  },
+  inverterVal: {
+    fontSize: 15,
+    fontWeight: '900',
+    color: THEME.colors.textPrimary,
+    marginTop: 2,
+  },
+  inverterSub: {
+    fontSize: 10,
+    color: THEME.colors.textSecondary,
+    marginTop: 1,
+  },
+  solarProfitNote: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#FEF9C3',
+    padding: 10,
+    borderRadius: THEME.radii.md,
+    borderWidth: 1,
+    borderColor: '#FDE047',
+  },
+  solarProfitText: {
+    flex: 1,
+    fontSize: 11,
+    color: '#854D0E',
+    fontWeight: '600',
+    lineHeight: 16,
+  },
+  sectionHeader: {
+    fontSize: 11,
+    fontWeight: '800',
+    color: THEME.colors.textMuted,
+    letterSpacing: 0.6,
+    marginTop: 10,
+    marginBottom: 8,
+  },
+  emptyRequests: {
+    backgroundColor: THEME.colors.surface,
+    borderRadius: THEME.radii.lg,
+    padding: 20,
+    alignItems: 'center',
+    gap: 8,
+    borderWidth: 1,
+    borderColor: THEME.colors.border,
+    marginBottom: 14,
   },
   emptyRequestsText: {
     fontSize: 13,
     color: THEME.colors.textSecondary,
-    fontWeight: '600',
+    textAlign: 'center',
+    lineHeight: 18,
   },
   requestCard: {
     backgroundColor: THEME.colors.surface,
-    borderRadius: THEME.radii.lg,
+    borderRadius: THEME.radii.xl,
     padding: 16,
     marginBottom: 12,
     borderWidth: 1,
@@ -482,9 +650,9 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     marginBottom: 8,
   },
-  reqDriver: {
+  reqDriverName: {
     fontSize: 15,
-    fontWeight: '700',
+    fontWeight: '800',
     color: THEME.colors.textPrimary,
   },
   reqVehicle: {
@@ -492,136 +660,118 @@ const styles = StyleSheet.create({
     color: THEME.colors.textSecondary,
     marginTop: 2,
   },
-  earningBadge: {
+  estEarningBadge: {
     backgroundColor: THEME.colors.primaryMint,
     paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: THEME.radii.full,
+    paddingVertical: 5,
+    borderRadius: THEME.radii.md,
+    borderWidth: 1,
+    borderColor: THEME.colors.primaryLight,
   },
-  earningText: {
+  estEarningText: {
     fontSize: 13,
     fontWeight: '800',
     color: THEME.colors.primary,
   },
   reqDetailsRow: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 14,
+    gap: 14,
+    paddingVertical: 8,
+    borderTopWidth: 1,
+    borderBottomWidth: 1,
+    borderColor: THEME.colors.borderLight,
+    marginVertical: 8,
   },
-  reqTime: {
+  reqDetailItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  reqDetailText: {
     fontSize: 12,
     color: THEME.colors.textSecondary,
-  },
-  reqKwh: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: THEME.colors.textPrimary,
+    fontWeight: '600',
   },
   reqActions: {
     flexDirection: 'row',
     gap: 10,
+    marginTop: 6,
   },
   declineBtn: {
     flex: 1,
-    paddingVertical: 10,
-    borderRadius: THEME.radii.md,
+    paddingVertical: 12,
+    borderRadius: THEME.radii.lg,
+    backgroundColor: THEME.colors.surfaceVariant,
     borderWidth: 1,
     borderColor: THEME.colors.border,
     alignItems: 'center',
-    backgroundColor: THEME.colors.surface,
+    justifyContent: 'center',
+    minHeight: 44, // Touch target
   },
   declineText: {
     fontSize: 13,
-    fontWeight: '600',
+    fontWeight: '700',
     color: THEME.colors.textSecondary,
   },
   approveBtn: {
-    flex: 1.5,
+    flex: 2,
     flexDirection: 'row',
+    paddingVertical: 12,
+    borderRadius: THEME.radii.lg,
+    backgroundColor: THEME.colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 10,
-    borderRadius: THEME.radii.md,
-    backgroundColor: THEME.colors.primary,
+    minHeight: 44, // Touch target
+    ...THEME.shadows.card,
   },
   approveText: {
     fontSize: 13,
-    fontWeight: '700',
-    color: '#ffffff',
+    fontWeight: '800',
+    color: '#FFFFFF',
   },
-  card: {
+  settingsCard: {
     backgroundColor: THEME.colors.surface,
-    borderRadius: THEME.radii.lg,
+    borderRadius: THEME.radii.xl,
     padding: 16,
     marginBottom: 14,
     borderWidth: 1,
     borderColor: THEME.colors.border,
     ...THEME.shadows.card,
   },
-  cardTitle: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: THEME.colors.textPrimary,
-    marginBottom: 14,
-  },
-  toggleRow: {
+  settingToggleRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingVertical: 10,
+    paddingBottom: 14,
     borderBottomWidth: 1,
     borderBottomColor: THEME.colors.borderLight,
-    marginBottom: 10,
-  },
-  toggleTextGroup: {
-    flex: 1,
-    marginRight: 10,
+    marginBottom: 12,
   },
   settingTitle: {
-    fontSize: 13,
-    fontWeight: '700',
+    fontSize: 14,
+    fontWeight: '800',
     color: THEME.colors.textPrimary,
   },
   settingSub: {
     fontSize: 11,
     color: THEME.colors.textSecondary,
     marginTop: 2,
-  },
-  inputLabel: {
-    fontSize: 10,
-    fontWeight: '700',
-    color: THEME.colors.textMuted,
-    letterSpacing: 0.5,
-    marginTop: 10,
-    marginBottom: 6,
-  },
-  input: {
-    borderWidth: 1,
-    borderColor: THEME.colors.border,
-    borderRadius: THEME.radii.md,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 14,
-    color: THEME.colors.textPrimary,
-    backgroundColor: THEME.colors.surfaceVariant,
-  },
-  inputHint: {
-    fontSize: 11,
-    color: THEME.colors.textMuted,
-    marginTop: 4,
     lineHeight: 16,
   },
-  saveBtn: {
-    backgroundColor: THEME.colors.primary,
-    borderRadius: THEME.radii.md,
-    paddingVertical: 12,
-    alignItems: 'center',
-    marginTop: 14,
+  tariffHint: {
+    fontSize: 11,
+    color: THEME.colors.textMuted,
+    marginBottom: 10,
+    lineHeight: 16,
   },
-  saveBtnText: {
-    color: '#ffffff',
-    fontSize: 13,
-    fontWeight: '700',
+  bankCard: {
+    backgroundColor: THEME.colors.surface,
+    borderRadius: THEME.radii.xl,
+    padding: 16,
+    marginBottom: 20,
+    borderWidth: 1,
+    borderColor: THEME.colors.border,
+    ...THEME.shadows.card,
   },
 });
