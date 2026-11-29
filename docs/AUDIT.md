@@ -3,7 +3,7 @@
 **Date:** November 17, 2026  
 **Auditor:** Senior React Native / Expo Engineer  
 **Repository:** `charge_pk_app`  
-**Target Architecture:** Two-sided EV Charging Marketplace inspired by Co Charger (`com.jemtx.cochargerdroid`) & Google Stitch Design System
+**Target Architecture:** Two-sided EV Charging Marketplace & Google Stitch Design System
 
 ---
 
@@ -246,7 +246,7 @@ The following structural items were discovered during this audit and flagged for
 2. **Missing `expo-font` Peer Dependency:**  
    `@expo/vector-icons` throws a diagnostic error on `expo-doctor`. Native standalone builds will fail to resolve icon fonts unless `expo-font` is installed.
 3. **Bundle Bloat from Unused Legacy Assets:**  
-   The `assets/icons/` folder contains 300+ legacy Titanium Alloy icon assets from Co Charger that are never referenced by the React Native codebase.
+   The `assets/icons/` folder contains unused icon assets that are never referenced by the React Native codebase (removed in cleanup).
 4. **Mock Map Component:**  
    `ExploreScreen.tsx` uses hardcoded absolute CSS pins over a placeholder container rather than a real mapping library (`react-native-maps`).
 

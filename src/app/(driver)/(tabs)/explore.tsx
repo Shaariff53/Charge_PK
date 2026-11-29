@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { SafeAreaView, StyleSheet, Alert } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, useLocalSearchParams } from 'expo-router';
 import { Header } from '@/components/Header';
 import { ExploreScreen } from '@/screens/ExploreScreen';
 import { HostDetailModal } from '@/components/HostDetailModal';
@@ -13,11 +13,13 @@ import { THEME } from '@/theme';
 
 export default function DriverExploreRoute() {
   const router = useRouter();
+  const { view } = useLocalSearchParams<{ view?: string }>();
   const activeRole = useAppStore((state) => state.activeRole);
   const toggleRole = useAppStore((state) => state.toggleRole);
 
-  const { data: chargers = [] } = useChargers();
+  const { data: chargers = [], isLoading, refetch, isRefetching } = useChargers();
   const { data: vehicles = [] } = useVehicles();
+  const defaultVeh = vehicles.find((v) => v.isDefault) || vehicles[0];
   const { startSession } = useActiveSession();
   const createBookingMutation = useCreateBooking();
 
@@ -67,14 +69,16 @@ export default function DriverExploreRoute() {
         role={activeRole}
         onToggleRole={handleRoleToggle}
         unreadCount={2}
-        onOpenNotifications={() => {
-          Alert.alert('Notifications', 'LESCO Off-Peak solar charging rates are now active across Lahore and Karachi!');
-        }}
       />
       <ExploreScreen
         chargers={chargers}
+        defaultVehicle={defaultVeh}
         onSelectCharger={handleOpenDetails}
         onInstantCharge={handleInstantCharge}
+        initialViewMode={view === 'map' ? 'map' : 'list'}
+        isLoading={isLoading}
+        onRefresh={refetch}
+        isRefreshing={isRefetching}
       />
       <HostDetailModal
         charger={selectedCharger}

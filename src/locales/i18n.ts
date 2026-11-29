@@ -1,9 +1,11 @@
-import { I18nManager } from 'react-native';
+import { I18nManager, Platform, Alert } from 'react-native';
 import { useAppStore } from '@/store/appStore';
-import en from './en.json';
-import ur from './ur.json';
+import en from './en';
+import ur from './ur';
 
-type LocaleData = typeof en;
+export { en, ur };
+
+type LocaleData = Record<string, any>;
 
 const translations: Record<'en' | 'ur', LocaleData> = {
   en,
@@ -64,6 +66,15 @@ export function useTranslation() {
     if (I18nManager.isRTL !== isRtl) {
       I18nManager.allowRTL(isRtl);
       I18nManager.forceRTL(isRtl);
+      if (Platform.OS !== 'web') {
+        Alert.alert(
+          newLang === 'ur' ? 'زبان تبدیل ہو گئی' : 'Language Changed',
+          newLang === 'ur'
+            ? 'مکمل دائیں سے بائیں (RTL) لے آؤٹ لاگو کرنے کے لیے ایپ دوبارہ شروع کریں۔'
+            : 'Please restart the app to apply the full Left-to-Right layout on this device.',
+          [{ text: 'OK' }]
+        );
+      }
     }
   };
 

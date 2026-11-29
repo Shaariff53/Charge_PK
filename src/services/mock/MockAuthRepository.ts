@@ -7,7 +7,7 @@ import {
 } from '@/types';
 import { IAuthRepository } from '../interfaces/AuthRepository';
 import { validatePakistaniPhone } from '@/utils/phoneValidator';
-import { ENV } from '@/config/env';
+import { ENV, isDevOtpAllowed } from '@/config/env';
 
 export class MockAuthRepository implements IAuthRepository {
   private users: Map<string, UserProfile> = new Map();
@@ -20,13 +20,13 @@ export class MockAuthRepository implements IAuthRepository {
       id: 'usr-901',
       name: 'Hamza Khan',
       email: 'hamza@charge.pk',
-      phone: '+923001234567',
+      phone: '+923009876543',
       avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=160&auto=format&fit=crop',
       city: 'Lahore',
       roles: ['driver', 'host'],
       activeRole: 'driver',
       raastId: 'hamza.khan@meezan',
-      bankIban: 'PK89MEZN00012345678901',
+      bankIban: 'PK89MEZN00098765432101',
       bankTitle: 'Hamza Khan',
       createdAt: '2026-01-15T10:00:00.000Z',
     };
@@ -43,8 +43,8 @@ export class MockAuthRepository implements IAuthRepository {
       throw new Error(validation.error || 'Please enter a valid Pakistani mobile number.');
     }
 
-    const isDev = __DEV__ || ENV.APP_ENV === 'development';
-    const code = isDev ? '123456' : Math.floor(100000 + Math.random() * 900000).toString();
+    const isDev = Boolean(__DEV__ && isDevOtpAllowed());
+    const code = isDev ? (__DEV__ ? '123456' : '') : Math.floor(100000 + Math.random() * 900000).toString();
     const expiresInSeconds = 60;
 
     this.pendingOtps.set(validation.normalized, {
@@ -56,7 +56,7 @@ export class MockAuthRepository implements IAuthRepository {
       success: true,
       message: `6-digit verification code sent to ${validation.formattedIntl}`,
       expiresInSeconds,
-      devCode: isDev ? '123456' : undefined,
+      devCode: isDev && __DEV__ ? '123456' : undefined,
     };
   }
 
@@ -68,16 +68,16 @@ export class MockAuthRepository implements IAuthRepository {
       throw new Error('Invalid phone number provided.');
     }
 
-    const isDev = __DEV__ || ENV.APP_ENV === 'development';
+    const isDev = Boolean(__DEV__ && isDevOtpAllowed());
     const trimmedOtp = otp.trim();
 
-    // Dev mode check: strictly accepts 123456 or stored dev OTP
-    const isMockValid = isDev && (trimmedOtp === '123456' || trimmedOtp === '1234');
+    // Dev mode check: strictly accepts dev OTP when enabled in development
+    const isMockValid = isDev && __DEV__ && (trimmedOtp === '123456' || trimmedOtp === '1234');
     const stored = this.pendingOtps.get(validation.normalized);
     const isStoredValid = stored && stored.code === trimmedOtp && Date.now() <= stored.expiresAt;
 
     if (!isMockValid && !isStoredValid) {
-      if (isDev) {
+      if (isDev && __DEV__) {
         throw new Error('Invalid 6-digit code. In development mode, please enter 123456.');
       } else {
         throw new Error('The verification code you entered is incorrect or expired.');

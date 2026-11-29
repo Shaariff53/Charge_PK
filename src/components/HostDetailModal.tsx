@@ -9,8 +9,9 @@ import {
   Image,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { HostCharger, formatPaisa } from '../types';
-import { THEME } from '../theme';
+import { HostCharger, formatPaisa } from '@/types';
+import { THEME } from '@/theme';
+import { useAppStore } from '@/store/appStore';
 
 interface HostDetailModalProps {
   charger: HostCharger | null;
@@ -27,7 +28,12 @@ export const HostDetailModal: React.FC<HostDetailModalProps> = ({
   onBook,
   onInstantCharge,
 }) => {
+  const favorites = useAppStore((state) => state.favorites);
+  const toggleFavorite = useAppStore((state) => state.toggleFavorite);
+
   if (!charger) return null;
+
+  const isFav = favorites.includes(charger.id);
 
   return (
     <Modal visible={visible} animationType="slide" transparent>
@@ -36,9 +42,19 @@ export const HostDetailModal: React.FC<HostDetailModalProps> = ({
           {/* Header */}
           <View style={styles.header}>
             <View style={styles.dragBar} />
-            <TouchableOpacity style={styles.closeBtn} onPress={onClose}>
-              <Ionicons name="close" size={22} color="#6b7280" />
-            </TouchableOpacity>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              <TouchableOpacity
+                onPress={() => toggleFavorite(charger.id)}
+                style={{ width: 44, height: 44, justifyContent: 'center', alignItems: 'center' }}
+                accessibilityRole="button"
+                accessibilityLabel={isFav ? 'Remove Favorite' : 'Save Favorite'}
+              >
+                <Ionicons name={isFav ? 'heart' : 'heart-outline'} size={24} color={isFav ? '#EF4444' : '#6b7280'} />
+              </TouchableOpacity>
+              <TouchableOpacity style={styles.closeBtn} onPress={onClose}>
+                <Ionicons name="close" size={22} color="#6b7280" />
+              </TouchableOpacity>
+            </View>
           </View>
 
           <ScrollView style={styles.content} contentContainerStyle={styles.scrollContent}>

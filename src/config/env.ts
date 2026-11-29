@@ -11,6 +11,7 @@ export interface AppEnvConfig {
   MAPS_PROVIDER: 'google' | 'mapbox' | 'mock';
   DEFAULT_CITY: string;
   COMMISSION_RATE: number;
+  ENABLE_DEV_OTP: boolean;
 }
 
 export const ENV: AppEnvConfig = {
@@ -21,4 +22,13 @@ export const ENV: AppEnvConfig = {
   MAPS_PROVIDER: (process.env.EXPO_PUBLIC_MAPS_PROVIDER as AppEnvConfig['MAPS_PROVIDER']) || 'mock',
   DEFAULT_CITY: process.env.EXPO_PUBLIC_DEFAULT_CITY || 'Lahore',
   COMMISSION_RATE: parseFloat(process.env.EXPO_PUBLIC_COMMISSION_RATE || '0.12'),
+  ENABLE_DEV_OTP: process.env.EXPO_PUBLIC_ENABLE_DEV_OTP === 'true', // Defaults to FALSE
+};
+
+/**
+ * Checks whether dev OTP bypass and banners are permitted.
+ * Strictly requires BOTH __DEV__ AND EXPO_PUBLIC_ENABLE_DEV_OTP=true.
+ */
+export const isDevOtpAllowed = (): boolean => {
+  return typeof __DEV__ !== 'undefined' && __DEV__ && ENV.ENABLE_DEV_OTP;
 };

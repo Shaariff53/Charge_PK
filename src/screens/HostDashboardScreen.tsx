@@ -10,8 +10,8 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { THEME } from '../theme';
-import { Stepper, Button, Input } from '../components/ui';
+import { THEME } from '@/theme';
+import { Stepper, Button, Input } from '@/components/ui';
 
 interface PendingRequest {
   id: string;
@@ -56,7 +56,7 @@ export const HostDashboardScreen: React.FC = () => {
   const [ratePerKwh, setRatePerKwh] = useState(65);
   const [unattendedFee, setUnattendedFee] = useState(150);
   const [bankTitle, setBankTitle] = useState('Hamza Khan');
-  const [iban, setIban] = useState('PK89MEZN00012345678901');
+  const [iban, setIban] = useState('PK89MEZN00098765432101');
   const [requests, setRequests] = useState<PendingRequest[]>(INITIAL_REQUESTS);
 
   const handleApprove = (req: PendingRequest) => {
@@ -74,8 +74,8 @@ export const HostDashboardScreen: React.FC = () => {
 
   const handleDownloadSlips = () => {
     Alert.alert(
-      'Tax & Payout Slips',
-      'Generating FBR withholding tax certificate and Raast monthly settlement statement (PDF)...'
+      'Sample Settlement Statement',
+      'Generating sample monthly payout statement (PDF preview)...'
     );
   };
 

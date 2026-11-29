@@ -36,10 +36,49 @@ export function useCreateBooking() {
 export function useUpdateBookingStatus() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, status }: { id: string; status: BookingStatus }) =>
-      bookingRepository.updateBookingStatus(id, status),
+    mutationFn: ({
+      id,
+      status,
+      extra,
+    }: {
+      id: string;
+      status: BookingStatus;
+      extra?: { cancelReason?: string; gateCode?: string; exactAddress?: string };
+    }) => bookingRepository.updateBookingStatus(id, status, extra),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['bookings'] });
+      queryClient.invalidateQueries({ queryKey: ['booking'] });
+    },
+  });
+}
+
+export function useCancelBooking() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, reason }: { id: string; reason: string }) =>
+      bookingRepository.cancelBooking(id, reason),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['bookings'] });
+      queryClient.invalidateQueries({ queryKey: ['booking'] });
+    },
+  });
+}
+
+export function useAddBookingReview() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      bookingId,
+      rating,
+      comment,
+    }: {
+      bookingId: string;
+      rating: number;
+      comment: string;
+    }) => bookingRepository.addReview(bookingId, rating, comment),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['bookings'] });
+      queryClient.invalidateQueries({ queryKey: ['booking'] });
     },
   });
 }

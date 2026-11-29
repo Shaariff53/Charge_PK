@@ -87,7 +87,7 @@ export function validatePakistaniPhone(input: string): PhoneValidationResult {
       normalized: '',
       formattedLocal: '',
       formattedIntl: '',
-      error: 'Pakistani mobile numbers must start with 03 (e.g. 0300-1234567).',
+      error: 'Pakistani mobile numbers must start with 03 (e.g. 0300-9876543).',
     };
   }
 

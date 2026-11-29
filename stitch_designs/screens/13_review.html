@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+  <title>Charge.pk - Rate Your Session</title>
+  <!-- Material Symbols Outlined -->
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+  <!-- Google Fonts: Inter & Plus Jakarta Sans -->
+  <link href="https://fonts.googleapis.com" rel="preconnect"/>
+  <link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet"/>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          colors: {
+            "primary": "#004328",
+            "primary-container": "#0d5c3a",
+            "on-primary": "#ffffff",
+            "on-primary-container": "#8ad2a7",
+            "primary-fixed": "#a9f3c5",
+            "primary-fixed-dim": "#8ed6aa",
+            "secondary": "#006c4a",
+            "secondary-container": "#82f5c1",
+            "secondary-fixed": "#85f8c4",
+            "secondary-fixed-dim": "#68dba9",
+            "on-secondary-container": "#00714e",
+            "tertiary": "#533200",
+            "tertiary-container": "#724700",
+            "tertiary-fixed": "#ffddb8",
+            "tertiary-fixed-dim": "#ffb95f",
+            "on-tertiary-container": "#ffb451",
+            "surface": "#faf8ff",
+            "surface-dim": "#d2d9f4",
+            "surface-bright": "#faf8ff",
+            "surface-container-lowest": "#ffffff",
+            "surface-container-low": "#f2f3ff",
+            "surface-container": "#eaedff",
+            "surface-container-high": "#e2e7ff",
+            "surface-container-highest": "#dae2fd",
+            "on-surface": "#131b2e",
+            "on-surface-variant": "#404942",
+            "outline": "#707971",
+            "outline-variant": "#bfc9c0",
+            "error": "#ba1a1a",
+            "error-container": "#ffdad6",
+            "surface-tint": "#226b47"
+          },
+          borderRadius: {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "2xl": "1rem",
+            "3xl": "1.5rem",
+            "full": "9999px"
+          },
+          fontFamily: {
+            "body-md": ["Inter", "sans-serif"],
+            "label-md": ["Inter", "sans-serif"],
+            "label-sm": ["Inter", "sans-serif"],
+            "headline-lg": ["Plus Jakarta Sans", "sans-serif"],
+            "body-lg": ["Inter", "sans-serif"],
+            "headline-sm": ["Plus Jakarta Sans", "sans-serif"],
+            "headline-xl": ["Plus Jakarta Sans", "sans-serif"],
+            "label-lg": ["Inter", "sans-serif"],
+            "headline-md": ["Plus Jakarta Sans", "sans-serif"],
+            "numeric-stat": ["Plus Jakarta Sans", "sans-serif"],
+            "body-sm": ["Inter", "sans-serif"]
+          },
+          fontSize: {
+            "body-md": ["14px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "600" }],
+            "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.04em", "fontWeight": "700" }],
+            "headline-lg": ["26px", { "lineHeight": "34px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+            "body-lg": ["16px", { "lineHeight": "24px", "fontWeight": "400" }],
+            "headline-sm": ["18px", { "lineHeight": "24px", "fontWeight": "600" }],
+            "headline-xl": ["32px", { "lineHeight": "40px", "letterSpacing": "-0.02em", "fontWeight": "800" }],
+            "label-lg": ["14px", { "lineHeight": "20px", "letterSpacing": "0.01em", "fontWeight": "600" }],
+            "headline-md": ["20px", { "lineHeight": "28px", "letterSpacing": "-0.01em", "fontWeight": "700" }],
+            "numeric-stat": ["28px", { "lineHeight": "32px", "letterSpacing": "-0.03em", "fontWeight": "800" }],
+            "body-sm": ["12px", { "lineHeight": "16px", "fontWeight": "400" }]
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+      line-height: 1;
+      display: inline-block;
+      vertical-align: middle;
+    }
+    .material-symbols-fill {
+      font-variation-settings: 'FILL' 1, 'wght' 500, 'GRAD' 0, 'opsz' 24;
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    body { min-height: max(844px, 100dvh); }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body-md antialiased min-h-screen flex justify-center selection:bg-secondary-container selection:text-on-secondary-container">
+  <div class="w-full max-w-md bg-surface-container-lowest min-h-screen flex flex-col relative pb-8 shadow-2xl">
+    <!-- OS Status Bar -->
+    <div class="w-full h-11 px-6 pt-3 flex justify-between items-center bg-surface-container-lowest z-30 select-none">
+      <span class="font-headline-sm text-body-sm font-semibold tracking-tight text-on-surface">9:41</span>
+      <div class="flex items-center gap-1.5 text-on-surface">
+        <span class="material-symbols-outlined text-[15px]">signal_cellular_4_bar</span>
+        <span class="material-symbols-outlined text-[15px]">wifi</span>
+        <span class="material-symbols-outlined text-[18px]">battery_full</span>
+      </div>
+    </div>
+
+    <header class="flex items-center justify-between px-4 h-14 border-b border-surface-container-high/40">
+      <button class="w-9 h-9 rounded-full bg-surface-container-low flex items-center justify-center text-on-surface">
+        <span class="material-symbols-outlined text-[20px]">close</span>
+      </button>
+      <span class="font-headline-sm text-label-lg font-bold text-on-surface">Review Host</span>
+      <span class="text-xs text-outline">Skip</span>
+    </header>
+
+    <main class="flex-1 px-5 pt-6 flex flex-col gap-5 overflow-y-auto no-scrollbar pb-6">
+      <div class="text-center flex flex-col items-center gap-1.5">
+        <img src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop" class="w-16 h-16 rounded-full object-cover ring-4 ring-primary/20"/>
+        <h2 class="font-headline-md text-headline-sm font-bold text-on-surface mt-1">How was charging with Hamza?</h2>
+        <p class="font-body-sm text-outline">DHA Phase 5 Solar Hub • Completed today</p>
+      </div>
+
+      <!-- 5-Star Rating Control -->
+      <div class="flex items-center justify-center gap-3 py-2">
+        <button class="text-[#F59E0B] material-symbols-outlined material-symbols-fill text-[38px] active:scale-125 transition-transform">star</button>
+        <button class="text-[#F59E0B] material-symbols-outlined material-symbols-fill text-[38px] active:scale-125 transition-transform">star</button>
+        <button class="text-[#F59E0B] material-symbols-outlined material-symbols-fill text-[38px] active:scale-125 transition-transform">star</button>
+        <button class="text-[#F59E0B] material-symbols-outlined material-symbols-fill text-[38px] active:scale-125 transition-transform">star</button>
+        <button class="text-[#F59E0B] material-symbols-outlined material-symbols-fill text-[38px] active:scale-125 transition-transform">star</button>
+      </div>
+      <span class="text-center font-bold text-primary text-sm -mt-2">5.0 • Exceptional Experience</span>
+
+      <!-- Feedback Tags -->
+      <div class="flex flex-col gap-2">
+        <span class="font-label-sm font-bold text-on-surface uppercase tracking-wider">What went well?</span>
+        <div class="flex flex-wrap gap-2">
+          <span class="bg-primary text-on-primary px-3 py-1.5 rounded-full text-xs font-bold">⚡ Clean Driveway</span>
+          <span class="bg-primary text-on-primary px-3 py-1.5 rounded-full text-xs font-bold">🔌 Full 22kW Speed</span>
+          <span class="bg-primary text-on-primary px-3 py-1.5 rounded-full text-xs font-bold">🤝 Helpful Host</span>
+          <span class="bg-surface-container-low text-on-surface border border-outline-variant px-3 py-1.5 rounded-full text-xs font-medium">☀️ High Solar</span>
+          <span class="bg-surface-container-low text-on-surface border border-outline-variant px-3 py-1.5 rounded-full text-xs font-medium">🛡️ Secure Gated Area</span>
+        </div>
+      </div>
+
+      <!-- Written Review Box -->
+      <div class="flex flex-col gap-1.5">
+        <label class="font-label-sm font-bold text-on-surface uppercase">Share Community Feedback</label>
+        <textarea rows="3" class="w-full bg-surface-container-low border border-outline-variant/60 rounded-2xl p-3 text-sm text-on-surface placeholder:text-outline focus:outline-none focus:border-primary" placeholder="Tariq Bhai was very welcoming and the driveway gate opened immediately via code..."></textarea>
+      </div>
+
+      <button class="w-full h-13 bg-primary text-on-primary rounded-2xl font-label-lg font-bold flex items-center justify-center gap-2 shadow-md hover:bg-primary-container active:scale-[0.98] mt-auto">
+        <span>Submit Review</span>
+        <span class="material-symbols-outlined text-[18px]">send</span>
+      </button>
+    </main>
+
+  </div>
+</body>
+</html>

@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+  <title>Charge.pk - Profile & Account Hub</title>
+  <!-- Material Symbols Outlined -->
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+  <!-- Google Fonts: Inter & Plus Jakarta Sans -->
+  <link href="https://fonts.googleapis.com" rel="preconnect"/>
+  <link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet"/>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          colors: {
+            "primary": "#004328",
+            "primary-container": "#0d5c3a",
+            "on-primary": "#ffffff",
+            "on-primary-container": "#8ad2a7",
+            "primary-fixed": "#a9f3c5",
+            "primary-fixed-dim": "#8ed6aa",
+            "secondary": "#006c4a",
+            "secondary-container": "#82f5c1",
+            "secondary-fixed": "#85f8c4",
+            "secondary-fixed-dim": "#68dba9",
+            "on-secondary-container": "#00714e",
+            "tertiary": "#533200",
+            "tertiary-container": "#724700",
+            "tertiary-fixed": "#ffddb8",
+            "tertiary-fixed-dim": "#ffb95f",
+            "on-tertiary-container": "#ffb451",
+            "surface": "#faf8ff",
+            "surface-dim": "#d2d9f4",
+            "surface-bright": "#faf8ff",
+            "surface-container-lowest": "#ffffff",
+            "surface-container-low": "#f2f3ff",
+            "surface-container": "#eaedff",
+            "surface-container-high": "#e2e7ff",
+            "surface-container-highest": "#dae2fd",
+            "on-surface": "#131b2e",
+            "on-surface-variant": "#404942",
+            "outline": "#707971",
+            "outline-variant": "#bfc9c0",
+            "error": "#ba1a1a",
+            "error-container": "#ffdad6",
+            "surface-tint": "#226b47"
+          },
+          borderRadius: {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "2xl": "1rem",
+            "3xl": "1.5rem",
+            "full": "9999px"
+          },
+          fontFamily: {
+            "body-md": ["Inter", "sans-serif"],
+            "label-md": ["Inter", "sans-serif"],
+            "label-sm": ["Inter", "sans-serif"],
+            "headline-lg": ["Plus Jakarta Sans", "sans-serif"],
+            "body-lg": ["Inter", "sans-serif"],
+            "headline-sm": ["Plus Jakarta Sans", "sans-serif"],
+            "headline-xl": ["Plus Jakarta Sans", "sans-serif"],
+            "label-lg": ["Inter", "sans-serif"],
+            "headline-md": ["Plus Jakarta Sans", "sans-serif"],
+            "numeric-stat": ["Plus Jakarta Sans", "sans-serif"],
+            "body-sm": ["Inter", "sans-serif"]
+          },
+          fontSize: {
+            "body-md": ["14px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "600" }],
+            "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.04em", "fontWeight": "700" }],
+            "headline-lg": ["26px", { "lineHeight": "34px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+            "body-lg": ["16px", { "lineHeight": "24px", "fontWeight": "400" }],
+            "headline-sm": ["18px", { "lineHeight": "24px", "fontWeight": "600" }],
+            "headline-xl": ["32px", { "lineHeight": "40px", "letterSpacing": "-0.02em", "fontWeight": "800" }],
+            "label-lg": ["14px", { "lineHeight": "20px", "letterSpacing": "0.01em", "fontWeight": "600" }],
+            "headline-md": ["20px", { "lineHeight": "28px", "letterSpacing": "-0.01em", "fontWeight": "700" }],
+            "numeric-stat": ["28px", { "lineHeight": "32px", "letterSpacing": "-0.03em", "fontWeight": "800" }],
+            "body-sm": ["12px", { "lineHeight": "16px", "fontWeight": "400" }]
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+      line-height: 1;
+      display: inline-block;
+      vertical-align: middle;
+    }
+    .material-symbols-fill {
+      font-variation-settings: 'FILL' 1, 'wght' 500, 'GRAD' 0, 'opsz' 24;
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    body { min-height: max(844px, 100dvh); }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body-md antialiased min-h-screen flex justify-center selection:bg-secondary-container selection:text-on-secondary-container">
+  <div class="w-full max-w-md bg-surface-container-lowest min-h-screen flex flex-col relative pb-8 shadow-2xl">
+    <!-- OS Status Bar -->
+    <div class="w-full h-11 px-6 pt-3 flex justify-between items-center bg-surface-container-lowest z-30 select-none">
+      <span class="font-headline-sm text-body-sm font-semibold tracking-tight text-on-surface">9:41</span>
+      <div class="flex items-center gap-1.5 text-on-surface">
+        <span class="material-symbols-outlined text-[15px]">signal_cellular_4_bar</span>
+        <span class="material-symbols-outlined text-[15px]">wifi</span>
+        <span class="material-symbols-outlined text-[18px]">battery_full</span>
+      </div>
+    </div>
+
+    <header class="flex items-center justify-between px-4 h-14 border-b border-surface-container-high/40">
+      <span class="font-headline-sm text-headline-sm font-bold text-on-surface">Account & Profile</span>
+      <button class="text-xs text-error font-bold">Log Out</button>
+    </header>
+
+    <main class="flex-1 px-5 pt-4 flex flex-col gap-4 overflow-y-auto no-scrollbar pb-6">
+      <!-- User Bio Card -->
+      <div class="flex items-center gap-3.5 bg-surface-container-low p-4 rounded-2xl border border-outline-variant/50">
+        <img src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=120&auto=format&fit=crop" class="w-14 h-14 rounded-full object-cover ring-2 ring-primary"/>
+        <div class="flex-1">
+          <div class="flex items-center gap-1.5">
+            <h2 class="font-headline-sm font-bold text-on-surface">Hamza Khan</h2>
+            <span class="material-symbols-outlined text-primary text-[18px] material-symbols-fill">verified</span>
+          </div>
+          <span class="text-xs text-outline font-mono">+92 300 1234567 • Lahore</span>
+          <div class="flex items-center gap-1.5 mt-1">
+            <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-primary text-on-primary">Driver Mode</span>
+            <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-secondary-container text-on-secondary-container">Host Hub Active</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Raast Wallet Balance Card -->
+      <div class="bg-gradient-to-br from-primary via-primary-container to-[#06331e] rounded-2xl p-4 text-white shadow-md flex flex-col gap-2">
+        <span class="text-xs text-secondary-fixed uppercase font-bold tracking-wider">Available Host Revenue</span>
+        <div class="flex items-baseline justify-between">
+          <span class="font-numeric-stat text-[30px] font-extrabold text-white">PKR 48,650</span>
+          <button class="bg-secondary-fixed text-primary px-3 py-1.5 rounded-xl text-xs font-bold shadow-xs active:scale-95">
+            Withdraw via Raast
+          </button>
+        </div>
+        <span class="text-[11px] text-white/70">Connected: hamza.khan@meezan (Meezan Bank Raast ID)</span>
+      </div>
+
+      <!-- Menu Items -->
+      <div class="bg-surface-container-lowest rounded-2xl border border-outline-variant/60 overflow-hidden divide-y divide-outline-variant/30 text-sm">
+        <div class="p-3.5 flex items-center justify-between">
+          <div class="flex items-center gap-2.5">
+            <span class="material-symbols-outlined text-primary text-[20px]">language</span>
+            <span class="font-medium text-on-surface">Language / زبان</span>
+          </div>
+          <span class="text-xs font-bold text-primary">English (اردو)</span>
+        </div>
+        <div class="p-3.5 flex items-center justify-between">
+          <div class="flex items-center gap-2.5">
+            <span class="material-symbols-outlined text-primary text-[20px]">account_balance_wallet</span>
+            <span class="font-medium text-on-surface">Payment Methods & Raast</span>
+          </div>
+          <span class="material-symbols-outlined text-outline text-[18px]">chevron_right</span>
+        </div>
+        <div class="p-3.5 flex items-center justify-between">
+          <div class="flex items-center gap-2.5">
+            <span class="material-symbols-outlined text-primary text-[20px]">support_agent</span>
+            <span class="font-medium text-on-surface">Help & 24/7 Hotline</span>
+          </div>
+          <span class="text-xs text-outline">042-111-CHARGE</span>
+        </div>
+        <div class="p-3.5 flex items-center justify-between">
+          <div class="flex items-center gap-2.5">
+            <span class="material-symbols-outlined text-primary text-[20px]">description</span>
+            <span class="font-medium text-on-surface">Terms of Service & Privacy</span>
+          </div>
+          <span class="material-symbols-outlined text-outline text-[18px]">chevron_right</span>
+        </div>
+      </div>
+    </main>
+
+  </div>
+</body>
+</html>

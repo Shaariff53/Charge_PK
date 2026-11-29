@@ -703,7 +703,7 @@ export default function ChargerListingWizard() {
                     style={[
                       styles.segmentBtn,
                       draft.compatibilityMode === 'all_compatible' &&
-                        styles.segmentBtnActive,
+                      styles.segmentBtnActive,
                     ]}
                     onPress={() => updateDraft({ compatibilityMode: 'all_compatible' })}
                   >
@@ -711,7 +711,7 @@ export default function ChargerListingWizard() {
                       style={[
                         styles.segmentText,
                         draft.compatibilityMode === 'all_compatible' &&
-                          styles.segmentTextActive,
+                        styles.segmentTextActive,
                       ]}
                     >
                       All Vehicles with {draft.connectors.join(' / ')}
@@ -722,7 +722,7 @@ export default function ChargerListingWizard() {
                     style={[
                       styles.segmentBtn,
                       draft.compatibilityMode === 'custom_selection' &&
-                        styles.segmentBtnActive,
+                      styles.segmentBtnActive,
                     ]}
                     onPress={() =>
                       updateDraft({ compatibilityMode: 'custom_selection' })
@@ -732,7 +732,7 @@ export default function ChargerListingWizard() {
                       style={[
                         styles.segmentText,
                         draft.compatibilityMode === 'custom_selection' &&
-                          styles.segmentTextActive,
+                        styles.segmentTextActive,
                       ]}
                     >
                       Pick Specific Models
@@ -867,7 +867,7 @@ export default function ChargerListingWizard() {
                   },
                   {
                     key: 'safetyAcknowledged',
-                    label: 'NEPRA Community Charging Safety Protocol',
+                    label: 'Electrical Safety Protocol Declaration',
                     sub: 'Host agrees to inspect cable, socket, and stop charging if overheated.',
                   },
                 ].map((item) => {
@@ -897,10 +897,10 @@ export default function ChargerListingWizard() {
                   errors.breakerConfirmed ||
                   errors.electricianInstalled ||
                   errors.safetyAcknowledged) && (
-                  <Text style={styles.inlineError}>
-                    All 4 electrical safety declarations are mandatory to publish a charger.
-                  </Text>
-                )}
+                    <Text style={styles.inlineError}>
+                      All 4 electrical safety declarations are mandatory to publish a charger.
+                    </Text>
+                  )}
               </View>
             )}
 
@@ -1102,7 +1102,7 @@ export default function ChargerListingWizard() {
               <View style={styles.stepSection}>
                 <Text style={styles.sectionTitle}>Host Verification Documents</Text>
                 <Text style={styles.sectionSubtitle}>
-                  Required by NEPRA and State Bank of Pakistan security directives.
+                  Required for host verification and station security assurance.
                 </Text>
 
                 {/* Privacy Badge */}

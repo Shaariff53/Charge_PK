@@ -11,14 +11,38 @@ export class MockChargerRepository implements IChargerRepository {
     if (!filters) return result;
 
     if (filters.city && filters.city !== 'All Cities' && filters.city !== 'All') {
+      const targetCity = filters.city.toLowerCase();
       result = result.filter(
-        (c) => c.city.toLowerCase() === filters.city!.toLowerCase() ||
+        (c) =>
+          c.city.toLowerCase() === targetCity ||
           (filters.city === 'M-2 Motorway' && c.isM2MotorwayCorridor)
       );
     }
 
     if (filters.connectorType && filters.connectorType !== 'All') {
       result = result.filter((c) => c.connectorType === filters.connectorType);
+    }
+
+    if (filters.compatibleConnector) {
+      result = result.filter(
+        (c) =>
+          c.connectorType === filters.compatibleConnector ||
+          (filters.compatibleConnector === 'CCS 2' && c.connectorType === 'Type 2')
+      );
+    }
+
+    if (typeof filters.minPowerKw === 'number') {
+      const minPower = filters.minPowerKw;
+      result = result.filter((c) => c.powerKw >= minPower);
+    }
+
+    if (typeof filters.maxPricePaisa === 'number') {
+      const maxPrice = filters.maxPricePaisa;
+      result = result.filter((c) => c.ratePerKwhPaisa <= maxPrice);
+    }
+
+    if (filters.verifiedOnly) {
+      result = result.filter((c) => c.isVerified);
     }
 
     if (filters.isSolar) {
@@ -79,6 +103,43 @@ export class MockChargerRepository implements IChargerRepository {
   }
 
   async getHostChargers(hostId: string): Promise<HostCharger[]> {
-    return this.chargers.filter((c) => c.hostId === hostId || hostId === 'host-101');
+    return this.chargers.filter(
+      (c) => c.hostId === hostId || c.hostId === 'host-101'
+    );
+  }
+
+  async toggleChargerAvailability(id: string): Promise<HostCharger> {
+    const charger = await this.getChargerById(id);
+    if (!charger) throw new Error(`Charger ${id} not found`);
+    return this.updateCharger(id, { available: !charger.available });
+  }
+
+  async toggleBlockDate(chargerId: string, date: string): Promise<string[]> {
+    const charger = await this.getChargerById(chargerId);
+    if (!charger) throw new Error(`Charger ${chargerId} not found`);
+    const current = charger.blockedDates || [];
+    const isBlocked = current.includes(date);
+    const updated = isBlocked ? current.filter((d) => d !== date) : [...current, date];
+    await this.updateCharger(chargerId, { blockedDates: updated });
+    return updated;
+  }
+
+  async addReviewReply(chargerId: string, reviewId: string, replyText: string): Promise<HostCharger> {
+    const charger = await this.getChargerById(chargerId);
+    if (!charger) throw new Error(`Charger ${chargerId} not found`);
+    const reviews = charger.reviewsList || [];
+    const updatedReviews = reviews.map((r) => {
+      if (r.id === reviewId) {
+        return {
+          ...r,
+          hostReply: {
+            replyText,
+            repliedAt: new Date().toISOString(),
+          },
+        };
+      }
+      return r;
+    });
+    return this.updateCharger(chargerId, { reviewsList: updatedReviews });
   }
 }

@@ -18,7 +18,7 @@ import { Button } from '@/components/ui';
 import { useTranslation } from '@/locales/i18n';
 import { authRepository } from '@/services';
 import { useAppStore } from '@/store/appStore';
-import { ENV } from '@/config/env';
+import { ENV, isDevOtpAllowed } from '@/config/env';
 
 export default function OtpScreen() {
   const router = useRouter();
@@ -32,8 +32,8 @@ export default function OtpScreen() {
   const setToken = useAppStore((state) => state.setToken);
   const setHasCompletedOnboarding = useAppStore((state) => state.setHasCompletedOnboarding);
 
-  const phone = tempAuth?.phone || '+92 300 1234567';
-  const isDev = __DEV__ || ENV.APP_ENV === 'development';
+  const phone = tempAuth?.phone || '';
+  const isDev = Boolean(__DEV__ && ENV.ENABLE_DEV_OTP);
 
   const [otp, setOtp] = useState<string[]>(['', '', '', '', '', '']);
   const [timerSeconds, setTimerSeconds] = useState(60);
@@ -135,7 +135,7 @@ export default function OtpScreen() {
         }
       }
     } catch (err: any) {
-      setErrorMessage(err.message || 'Invalid code. In development, use 123456.');
+      setErrorMessage(err.message || 'Invalid 6-digit verification code.');
     } finally {
       setLoading(false);
     }
@@ -178,8 +178,8 @@ export default function OtpScreen() {
             </Text>
           </View>
 
-          {/* Dev Mode Banner */}
-          {isDev && (
+          {/* Dev Mode Banner - compiled out completely in production */}
+          {__DEV__ && ENV.ENABLE_DEV_OTP ? (
             <View style={styles.devBanner}>
               <View style={styles.devBadge}>
                 <Ionicons name="code-slash" size={14} color="#ffffff" />
@@ -195,7 +195,7 @@ export default function OtpScreen() {
                 <Text style={styles.autoFillText}>Fill 123456</Text>
               </TouchableOpacity>
             </View>
-          )}
+          ) : null}
 
           {/* 6 Digit Input Boxes */}
           <View style={styles.otpContainer}>

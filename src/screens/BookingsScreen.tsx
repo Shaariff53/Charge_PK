@@ -6,96 +6,185 @@ import {
   ScrollView,
   TouchableOpacity,
   Alert,
+  RefreshControl,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { Booking, formatPaisa } from '../types';
+import { Booking, formatPaisa, BookingStatus } from '@/types';
+import { THEME } from '@/theme';
+import { EmptyState, Skeleton } from '@/components/ui';
+import { AppHaptics } from '@/utils/haptics';
 
 interface BookingsScreenProps {
   bookings: Booking[];
   onStartSessionFromBooking: (booking: Booking) => void;
   onCancelBooking: (bookingId: string) => void;
+  onSelectBooking?: (bookingId: string) => void;
   onNewBookingClick: () => void;
+  isLoading?: boolean;
+  onRefresh?: () => Promise<any> | void;
+  isRefreshing?: boolean;
 }
 
 export const BookingsScreen: React.FC<BookingsScreenProps> = ({
   bookings,
   onStartSessionFromBooking,
   onCancelBooking,
+  onSelectBooking,
   onNewBookingClick,
+  isLoading = false,
+  onRefresh,
+  isRefreshing = false,
 }) => {
-  const [filter, setFilter] = useState<'upcoming' | 'recurring' | 'history'>('upcoming');
+  const [filter, setFilter] = useState<'upcoming' | 'past' | 'cancelled'>('upcoming');
 
   const filteredBookings = bookings.filter((b) => {
-    if (filter === 'upcoming') return b.status === 'approved' || b.status === 'pending';
-    if (filter === 'recurring') return b.isRecurring;
-    if (filter === 'history') return b.status === 'completed' || b.status === 'cancelled';
+    if (filter === 'upcoming') {
+      return b.status === 'approved' || b.status === 'pending' || b.status === 'active';
+    }
+    if (filter === 'past') {
+      return b.status === 'completed' || b.status === 'no_show';
+    }
+    if (filter === 'cancelled') {
+      return b.status === 'cancelled' || b.status === 'rejected' || b.status === 'disputed';
+    }
     return true;
   });
 
-  const getStatusBadge = (status: Booking['status']) => {
+  const getStatusBadge = (status: BookingStatus) => {
     switch (status) {
       case 'approved':
-        return { label: 'CONFIRMED', bg: '#d1fae5', text: '#065f46' };
+        return { label: 'CONFIRMED', bg: '#D1FAE5', text: '#065F46' };
       case 'pending':
-        return { label: 'PENDING HOST', bg: '#fef3c7', text: '#92400e' };
+        return { label: 'PENDING HOST', bg: '#FEF3C7', text: '#92400E' };
+      case 'active':
+        return { label: 'CHARGING NOW', bg: '#DBEAFE', text: '#1E40AF' };
       case 'completed':
-        return { label: 'COMPLETED', bg: '#e5e7eb', text: '#374151' };
+        return { label: 'COMPLETED', bg: '#E5E7EB', text: '#374151' };
       case 'cancelled':
-        return { label: 'CANCELLED', bg: '#fee2e2', text: '#991b1b' };
+        return { label: 'CANCELLED', bg: '#FEE2E2', text: '#991B1B' };
+      case 'rejected':
+        return { label: 'DECLINED', bg: '#FEE2E2', text: '#991B1B' };
+      case 'no_show':
+        return { label: 'NO-SHOW', bg: '#FEF3C7', text: '#B45309' };
+      case 'disputed':
+        return { label: 'UNDER DISPUTE', bg: '#FEF3C7', text: '#B45309' };
       default:
-        return { label: status.toUpperCase(), bg: '#f3f4f6', text: '#6b7280' };
+        return { label: String(status).toUpperCase(), bg: '#F3F4F6', text: '#6B7280' };
     }
   };
 
   return (
     <View style={styles.container}>
-      {/* Tab Filter */}
+      {/* 3-State Filter Tabs per requirements */}
       <View style={styles.tabRow}>
         <TouchableOpacity
           style={[styles.tabChip, filter === 'upcoming' && styles.activeTabChip]}
-          onPress={() => setFilter('upcoming')}
+          onPress={() => {
+            AppHaptics.selection();
+            setFilter('upcoming');
+          }}
+          accessibilityRole="tab"
+          accessibilityLabel="Upcoming bookings"
         >
           <Text style={[styles.tabText, filter === 'upcoming' && styles.activeTabText]}>
             Upcoming
           </Text>
         </TouchableOpacity>
         <TouchableOpacity
-          style={[styles.tabChip, filter === 'recurring' && styles.activeTabChip]}
-          onPress={() => setFilter('recurring')}
+          style={[styles.tabChip, filter === 'past' && styles.activeTabChip]}
+          onPress={() => {
+            AppHaptics.selection();
+            setFilter('past');
+          }}
+          accessibilityRole="tab"
+          accessibilityLabel="Past bookings"
         >
-          <Text style={[styles.tabText, filter === 'recurring' && styles.activeTabText]}>
-            Recurring
+          <Text style={[styles.tabText, filter === 'past' && styles.activeTabText]}>
+            Past
           </Text>
         </TouchableOpacity>
         <TouchableOpacity
-          style={[styles.tabChip, filter === 'history' && styles.activeTabChip]}
-          onPress={() => setFilter('history')}
+          style={[styles.tabChip, filter === 'cancelled' && styles.activeTabChip]}
+          onPress={() => {
+            AppHaptics.selection();
+            setFilter('cancelled');
+          }}
+          accessibilityRole="tab"
+          accessibilityLabel="Cancelled bookings"
         >
-          <Text style={[styles.tabText, filter === 'history' && styles.activeTabText]}>
-            History
+          <Text style={[styles.tabText, filter === 'cancelled' && styles.activeTabText]}>
+            Cancelled
           </Text>
         </TouchableOpacity>
       </View>
 
-      <ScrollView style={styles.list} contentContainerStyle={styles.listContent}>
-        {filteredBookings.length === 0 ? (
-          <View style={styles.emptyState}>
-            <Ionicons name="calendar-outline" size={48} color="#d1d5db" />
-            <Text style={styles.emptyTitle}>No Bookings Found</Text>
-            <Text style={styles.emptySub}>You have no bookings matching this tab.</Text>
-            <TouchableOpacity style={styles.createBtn} onPress={onNewBookingClick}>
-              <Text style={styles.createBtnText}>Book a Charger</Text>
-            </TouchableOpacity>
+      <ScrollView
+        style={styles.list}
+        contentContainerStyle={styles.listContent}
+        refreshControl={
+          onRefresh ? (
+            <RefreshControl
+              refreshing={isRefreshing}
+              onRefresh={() => {
+                AppHaptics.impactLight();
+                onRefresh();
+              }}
+              colors={[THEME.colors.primary]}
+              tintColor={THEME.colors.primary}
+            />
+          ) : undefined
+        }
+      >
+        {isLoading && bookings.length === 0 ? (
+          <View style={{ gap: 14 }}>
+            {[1, 2, 3].map((k) => (
+              <View key={k} style={styles.bookingCard}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 12 }}>
+                  <Skeleton width="50%" height={18} />
+                  <Skeleton width="25%" height={20} borderRadius={12} />
+                </View>
+                <Skeleton width="70%" height={14} style={{ marginBottom: 10 }} />
+                <Skeleton width="100%" height={60} style={{ marginBottom: 12 }} />
+                <Skeleton width="100%" height={40} borderRadius={8} />
+              </View>
+            ))}
           </View>
+        ) : filteredBookings.length === 0 ? (
+          <EmptyState
+            icon="calendar-outline"
+            title={
+              filter === 'upcoming'
+                ? 'No Upcoming Bookings'
+                : filter === 'past'
+                ? 'No Past Sessions'
+                : 'No Cancelled Bookings'
+            }
+            description={
+              filter === 'upcoming'
+                ? 'You have no active or scheduled charging reservations. Explore nearby verified stations to book a slot.'
+                : filter === 'past'
+                ? 'Your completed charging receipts and session telemetry will appear here.'
+                : 'You have no cancelled or refunded reservations.'
+            }
+            actionLabel={filter === 'upcoming' ? 'Book a Charger' : undefined}
+            onAction={filter === 'upcoming' ? onNewBookingClick : undefined}
+          />
         ) : (
           filteredBookings.map((b) => {
             const badge = getStatusBadge(b.status);
             return (
-              <View key={b.id} style={styles.bookingCard}>
+              <TouchableOpacity
+                key={b.id}
+                style={styles.bookingCard}
+                activeOpacity={0.85}
+                onPress={() => onSelectBooking && onSelectBooking(b.id)}
+                accessibilityRole="button"
+                accessibilityLabel={`Booking for ${b.chargerName}`}
+              >
                 <View style={styles.cardHeader}>
-                  <View>
+                  <View style={{ flex: 1 }}>
                     <Text style={styles.chargerName}>{b.chargerName}</Text>
-                    <Text style={styles.hostSub}>Host: {b.hostName}</Text>
+                    <Text style={styles.hostSub}>Hosted by {b.hostName}</Text>
                   </View>
                   <View style={[styles.statusBadge, { backgroundColor: badge.bg }]}>
                     <Text style={[styles.statusText, { color: badge.text }]}>
@@ -104,65 +193,95 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
                   </View>
                 </View>
 
-                {/* Date & Time pill */}
+                {/* Schedule & Timing in Asia/Karachi */}
                 <View style={styles.scheduleRow}>
                   <View style={styles.schedulePill}>
-                    <Ionicons name="calendar" size={13} color="#059669" />
+                    <Ionicons name="calendar-outline" size={13} color="#059669" />
                     <Text style={styles.scheduleText}>{b.date}</Text>
                   </View>
                   <View style={styles.schedulePill}>
-                    <Ionicons name="time" size={13} color="#059669" />
-                    <Text style={styles.scheduleText}>{b.startTime} - {b.endTime}</Text>
+                    <Ionicons name="time-outline" size={13} color="#059669" />
+                    <Text style={styles.scheduleText}>
+                      {b.startTime} - {b.endTime} PKT
+                    </Text>
                   </View>
                   {b.isRecurring && (
                     <View style={styles.recurringPill}>
-                      <Ionicons name="repeat" size={13} color="#6366f1" />
+                      <Ionicons name="repeat" size={13} color="#6366F1" />
                       <Text style={styles.recurringText}>Weekly</Text>
                     </View>
                   )}
                 </View>
 
                 <Text style={styles.vehicleInfo}>
-                  <Ionicons name="car-outline" size={13} color="#6b7280" /> {b.vehicleName}
+                  <Ionicons name="car-outline" size={13} color="#6B7280" /> {b.vehicleName}
                 </Text>
 
-                {/* Cost Estimation */}
+                {/* Cost Estimation & Breakdown */}
                 <View style={styles.cardFooter}>
                   <View>
                     <Text style={styles.footerLabel}>ESTIMATED USAGE</Text>
-                    <Text style={styles.footerVal}>{b.estimatedKwh} kWh @ {formatPaisa(b.ratePerKwhPaisa)}/kWh</Text>
+                    <Text style={styles.footerVal}>
+                      ~{b.estimatedKwh} kWh @ {formatPaisa(b.ratePerKwhPaisa)}/kWh
+                    </Text>
                   </View>
                   <View style={styles.costAlign}>
-                    <Text style={styles.costLabel}>EST. COST</Text>
+                    <Text style={styles.costLabel}>TOTAL PAID</Text>
                     <Text style={styles.costVal}>{formatPaisa(b.totalCostPaisa)}</Text>
                   </View>
                 </View>
 
-                {/* Actions */}
+                {/* Quick Actions based on status */}
                 {b.status === 'approved' && (
                   <View style={styles.actionsRow}>
                     <TouchableOpacity
                       style={styles.cancelBtn}
-                      onPress={() => {
-                        Alert.alert('Cancel Booking', 'Cancel this charging session?', [
-                          { text: 'Keep', style: 'cancel' },
-                          { text: 'Cancel Booking', style: 'destructive', onPress: () => onCancelBooking(b.id) },
+                      onPress={(e) => {
+                        e.stopPropagation();
+                        Alert.alert('Cancel Booking', 'Cancel this charging session and preview refund?', [
+                          { text: 'Keep Slot', style: 'cancel' },
+                          {
+                            text: 'Cancel Booking',
+                            style: 'destructive',
+                            onPress: () => onCancelBooking(b.id),
+                          },
                         ]);
                       }}
+                      accessibilityRole="button"
                     >
                       <Text style={styles.cancelText}>Cancel</Text>
                     </TouchableOpacity>
 
                     <TouchableOpacity
                       style={styles.startSessionBtn}
-                      onPress={() => onStartSessionFromBooking(b)}
+                      onPress={(e) => {
+                        e.stopPropagation();
+                        onStartSessionFromBooking(b);
+                      }}
+                      accessibilityRole="button"
                     >
-                      <Ionicons name="flash" size={14} color="#ffffff" />
+                      <Ionicons name="flash" size={14} color="#FFFFFF" />
                       <Text style={styles.startSessionText}>Start Charge</Text>
                     </TouchableOpacity>
                   </View>
                 )}
-              </View>
+
+                {b.status === 'active' && (
+                  <View style={styles.actionsRow}>
+                    <TouchableOpacity
+                      style={styles.liveChargeBtn}
+                      onPress={(e) => {
+                        e.stopPropagation();
+                        onStartSessionFromBooking(b);
+                      }}
+                      accessibilityRole="button"
+                    >
+                      <Ionicons name="pulse" size={14} color="#FFFFFF" />
+                      <Text style={styles.startSessionText}>Live Session Telemetry</Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
+              </TouchableOpacity>
             );
           })
         )}
@@ -174,136 +293,134 @@ export const BookingsScreen: React.FC<BookingsScreenProps> = ({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f9fafb',
+    backgroundColor: '#F9FAFB',
   },
   tabRow: {
     flexDirection: 'row',
-    backgroundColor: '#ffffff',
+    backgroundColor: '#FFFFFF',
     paddingHorizontal: 16,
     paddingVertical: 10,
     borderBottomWidth: 1,
-    borderBottomColor: '#e5e7eb',
+    borderBottomColor: '#E5E7EB',
     gap: 8,
   },
   tabChip: {
     flex: 1,
-    paddingVertical: 8,
+    paddingVertical: 10,
     borderRadius: 10,
-    backgroundColor: '#f3f4f6',
+    backgroundColor: '#F3F4F6',
     alignItems: 'center',
+    minHeight: 44,
+    justifyContent: 'center',
   },
   activeTabChip: {
     backgroundColor: '#059669',
   },
   tabText: {
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '700',
-    color: '#4b5563',
+    color: '#4B5563',
   },
   activeTabText: {
-    color: '#ffffff',
+    color: '#FFFFFF',
   },
   list: {
     flex: 1,
   },
   listContent: {
     padding: 16,
-    gap: 14,
+    gap: 12,
   },
   bookingCard: {
-    backgroundColor: '#ffffff',
+    backgroundColor: '#FFFFFF',
     borderRadius: 16,
     padding: 16,
     borderWidth: 1,
-    borderColor: '#e5e7eb',
-    elevation: 2,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 3,
+    borderColor: '#E5E7EB',
+    gap: 10,
+    ...THEME.shadows.card,
   },
   cardHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
+    gap: 8,
   },
   chargerName: {
-    fontSize: 15,
+    fontSize: 16,
     fontWeight: '800',
     color: '#111827',
   },
   hostSub: {
     fontSize: 12,
-    color: '#6b7280',
+    color: '#6B7280',
     marginTop: 2,
   },
   statusBadge: {
     paddingHorizontal: 8,
     paddingVertical: 4,
-    borderRadius: 10,
+    borderRadius: 6,
   },
   statusText: {
     fontSize: 10,
     fontWeight: '800',
+    letterSpacing: 0.5,
   },
   scheduleRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    marginTop: 12,
     flexWrap: 'wrap',
   },
   schedulePill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: '#ecfdf5',
+    backgroundColor: '#F3F4F6',
     paddingHorizontal: 8,
     paddingVertical: 4,
-    borderRadius: 8,
+    borderRadius: 6,
   },
   scheduleText: {
     fontSize: 11,
     fontWeight: '600',
-    color: '#065f46',
+    color: '#374151',
   },
   recurringPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    backgroundColor: '#eef2ff',
+    backgroundColor: '#EEF2FF',
     paddingHorizontal: 8,
     paddingVertical: 4,
-    borderRadius: 8,
+    borderRadius: 6,
   },
   recurringText: {
     fontSize: 11,
-    fontWeight: '600',
-    color: '#4338ca',
+    fontWeight: '700',
+    color: '#4F46E5',
   },
   vehicleInfo: {
     fontSize: 12,
-    color: '#4b5563',
-    marginTop: 10,
+    color: '#4B5563',
   },
   cardFooter: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
-    marginTop: 14,
-    paddingTop: 12,
+    alignItems: 'flex-end',
     borderTopWidth: 1,
-    borderTopColor: '#f3f4f6',
+    borderTopColor: '#F3F4F6',
+    paddingTop: 10,
   },
   footerLabel: {
     fontSize: 9,
     fontWeight: '700',
-    color: '#9ca3af',
+    color: '#9CA3AF',
   },
   footerVal: {
     fontSize: 12,
-    fontWeight: '600',
-    color: '#374151',
+    fontWeight: '700',
+    color: '#111827',
     marginTop: 2,
   },
   costAlign: {
@@ -312,71 +429,59 @@ const styles = StyleSheet.create({
   costLabel: {
     fontSize: 9,
     fontWeight: '700',
-    color: '#9ca3af',
+    color: '#9CA3AF',
   },
   costVal: {
     fontSize: 15,
-    fontWeight: '800',
+    fontWeight: '900',
     color: '#059669',
     marginTop: 2,
   },
   actionsRow: {
     flexDirection: 'row',
-    justifyContent: 'flex-end',
-    gap: 10,
-    marginTop: 14,
+    gap: 8,
+    marginTop: 4,
   },
   cancelBtn: {
-    paddingHorizontal: 14,
-    paddingVertical: 8,
+    flex: 1,
+    paddingVertical: 10,
     borderRadius: 10,
-    backgroundColor: '#f3f4f6',
+    borderWidth: 1,
+    borderColor: '#E5E7EB',
+    alignItems: 'center',
+    minHeight: 44,
+    justifyContent: 'center',
   },
   cancelText: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#6b7280',
+    color: '#6B7280',
   },
   startSessionBtn: {
+    flex: 2,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-    borderRadius: 10,
+    justifyContent: 'center',
+    gap: 6,
     backgroundColor: '#059669',
+    paddingVertical: 10,
+    borderRadius: 10,
+    minHeight: 44,
   },
-  startSessionText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#ffffff',
-  },
-  emptyState: {
+  liveChargeBtn: {
+    flex: 1,
+    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 60,
-  },
-  emptyTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#374151',
-    marginTop: 12,
-  },
-  emptySub: {
-    fontSize: 13,
-    color: '#6b7280',
-    marginTop: 4,
-  },
-  createBtn: {
-    backgroundColor: '#059669',
-    paddingHorizontal: 18,
+    gap: 6,
+    backgroundColor: THEME.colors.primary,
     paddingVertical: 10,
-    borderRadius: 12,
-    marginTop: 16,
+    borderRadius: 10,
+    minHeight: 44,
   },
-  createBtnText: {
-    color: '#ffffff',
+  startSessionText: {
     fontSize: 13,
-    fontWeight: '700',
+    fontWeight: '800',
+    color: '#FFFFFF',
   },
 });

@@ -12,6 +12,7 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { THEME } from '@/theme';
 import { Button } from '@/components/ui';
+import { CONTACT } from '@/config/contact';
 
 export default function PrivacyScreen() {
   const router = useRouter();
@@ -90,7 +91,7 @@ export default function PrivacyScreen() {
             <Text style={styles.sectionNumber}>5. Contact & Data Rights</Text>
             <Text style={styles.sectionBody}>
               You retain the right to request deletion of your account and personal history at any time
-              by emailing support@charge.pk or contacting our 24/7 Lahore support desk.
+              by emailing {CONTACT.supportEmail} or contacting our 24/7 Lahore support desk.
             </Text>
           </View>
 

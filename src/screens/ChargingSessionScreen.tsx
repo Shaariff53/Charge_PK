@@ -9,9 +9,9 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { ChargingSession, formatPaisa } from '../types';
-import { THEME } from '../theme';
-import { EmptyState } from '../components/ui';
+import { ChargingSession, formatPaisa } from '@/types';
+import { THEME } from '@/theme';
+import { EmptyState } from '@/components/ui';
 
 interface ChargingSessionScreenProps {
   session: ChargingSession | null;
@@ -53,7 +53,7 @@ export const ChargingSessionScreen: React.FC<ChargingSessionScreenProps> = ({
             title="No Active Charging Session"
             description="Book a verified charger in Lahore, Karachi, Islamabad or the M-2 Motorway corridor, then plug in to monitor live telemetry."
             actionLabel="Find a Nearby Charger"
-            onAction={() => {}}
+            onAction={() => { }}
           />
         </View>
       </View>
@@ -70,7 +70,11 @@ export const ChargingSessionScreen: React.FC<ChargingSessionScreenProps> = ({
   };
 
   const currentCostPaisa = Math.round(energy * session.ratePerKwhPaisa);
-  const solarPct = session.solarPercentage || 85;
+  const solarPct: number =
+    typeof session.solarPercentage === 'number' && session.solarPercentage > 0
+      ? session.solarPercentage
+      : 0;
+  const hasSolar = solarPct > 0;
 
   // Fuel Savings calculation: Petrol equivalent in Pakistan (~Rs. 280/L @ 12 km/L vs EV 6.5 km/kWh)
   const petrolSavedPkr = Math.round(energy * 6.5 * (280 / 12) - (currentCostPaisa / 100));
@@ -187,43 +191,55 @@ export const ChargingSessionScreen: React.FC<ChargingSessionScreenProps> = ({
             </Text>
           </View>
 
-          {/* Solar Net-Metering Telemetry Card (Stitch Screen 2) */}
+          {/* Solar / Grid Telemetry Card (Stitch Screen 2) */}
           <View style={styles.solarCard}>
             <View style={styles.solarHeader}>
               <View style={styles.solarIconBadge}>
-                <Text style={{ fontSize: 16 }}>☀️</Text>
+                <Text style={{ fontSize: 16 }}>{hasSolar ? '☀️' : '⚡'}</Text>
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={styles.solarCardTitle}>Clean Energy Telemetry</Text>
+                <Text style={styles.solarCardTitle}>
+                  {hasSolar ? 'Clean Energy Telemetry' : 'Power Grid Telemetry'}
+                </Text>
                 <Text style={styles.solarCardSub}>
-                  {session.powerGrid || 'LESCO Net-Metered Solar'}
+                  {session.powerGrid || (hasSolar ? 'LESCO Net-Metered Solar' : 'Standard 3-Phase Grid')}
                 </Text>
               </View>
-              <View style={styles.solarPercentBadge}>
-                <Text style={styles.solarPercentText}>{solarPct}% Solar</Text>
-              </View>
+              {hasSolar ? (
+                <View style={styles.solarPercentBadge}>
+                  <Text style={styles.solarPercentText}>{solarPct}% Solar</Text>
+                </View>
+              ) : (
+                <View style={[styles.solarPercentBadge, { backgroundColor: THEME.colors.surfaceDim }]}>
+                  <Text style={[styles.solarPercentText, { color: THEME.colors.textSecondary }]}>Grid 100%</Text>
+                </View>
+              )}
             </View>
 
-            {/* Power Source Split Ratio Bar */}
-            <View style={styles.powerRatioTrack}>
-              <View style={[styles.powerRatioSolar, { width: `${solarPct}%` }]} />
-              <View style={[styles.powerRatioGrid, { width: `${100 - solarPct}%` }]} />
-            </View>
+            {hasSolar && (
+              <>
+                {/* Power Source Split Ratio Bar */}
+                <View style={styles.powerRatioTrack}>
+                  <View style={[styles.powerRatioSolar, { width: `${solarPct}%` }]} />
+                  <View style={[styles.powerRatioGrid, { width: `${100 - solarPct}%` }]} />
+                </View>
 
-            <View style={styles.powerLegendRow}>
-              <View style={styles.legendItem}>
-                <View style={[styles.legendDot, { backgroundColor: THEME.colors.solarAmber }]} />
-                <Text style={styles.legendText}>
-                  Solar Array: {(energy * (solarPct / 100)).toFixed(1)} kWh ({solarPct}%)
-                </Text>
-              </View>
-              <View style={styles.legendItem}>
-                <View style={[styles.legendDot, { backgroundColor: '#64748B' }]} />
-                <Text style={styles.legendText}>
-                  Grid: {(energy * ((100 - solarPct) / 100)).toFixed(1)} kWh
-                </Text>
-              </View>
-            </View>
+                <View style={styles.powerLegendRow}>
+                  <View style={styles.legendItem}>
+                    <View style={[styles.legendDot, { backgroundColor: THEME.colors.solarAmber }]} />
+                    <Text style={styles.legendText}>
+                      Solar Array: {(energy * (solarPct / 100)).toFixed(1)} kWh ({solarPct}%)
+                    </Text>
+                  </View>
+                  <View style={styles.legendItem}>
+                    <View style={[styles.legendDot, { backgroundColor: '#64748B' }]} />
+                    <Text style={styles.legendText}>
+                      Grid: {(energy * ((100 - solarPct) / 100)).toFixed(1)} kWh
+                    </Text>
+                  </View>
+                </View>
+              </>
+            )}
 
             {/* Electrical specs */}
             <View style={styles.elecSpecsRow}>
@@ -234,7 +250,7 @@ export const ChargingSessionScreen: React.FC<ChargingSessionScreenProps> = ({
                 🔌 {session.amperageAmps || 31.8}A Steady
               </Text>
               <Text style={styles.elecSpecText}>
-                🌐 50.1 Hz Grid
+                🌐 {session.gridFrequencyHz || 50.1} Hz Grid
               </Text>
             </View>
           </View>

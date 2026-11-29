@@ -8,23 +8,63 @@
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "pk.charge.app",
+      "infoPlist": {
+        "NSCameraUsageDescription": "Charge.pk requires camera access to capture host CNIC, electricity bills, charger hardware nameplates, and vehicle bay inspection photos.",
+        "NSLocationWhenInUseUsageDescription": "Charge.pk uses your location to discover nearby EV charging stations across Pakistan and calculate driving distances.",
+        "NSPhotoLibraryUsageDescription": "Charge.pk requires photo library access to upload station verification documents and dispute evidence."
+      },
+      "config": {
+        "googleMapsApiKey": "AIzaSy_SAMPLE_KEY_PLACEHOLDER_FOR_RELEASE"
+      }
     },
     "android": {
+      "package": "pk.charge.app",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "permissions": [
+        "CAMERA",
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION",
+        "VIBRATE",
+        "RECEIVE_BOOT_COMPLETED"
+      ],
+      "predictiveBackGestureEnabled": false,
+      "config": {
+        "googleMaps": {
+          "apiKey": "AIzaSy_SAMPLE_KEY_PLACEHOLDER_FOR_RELEASE"
+        }
+      }
     },
     "web": {
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
       "expo-router",
-      "expo-font"
-    ]
+      "expo-font",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Charge.pk uses your location to discover nearby EV charging stations across Pakistan."
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/icon.png",
+          "color": "#0D5C3A"
+        }
+      ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "00000000-0000-0000-0000-000000000000"
+      }
+    }
   }
 }

@@ -1,4 +1,4 @@
-import { HostCharger, EVVehicle, Booking, ChargingSession, NotificationItem } from '../types';
+import { HostCharger, EVVehicle, Booking, ChargingSession, NotificationItem } from '@/types';
 
 export const INITIAL_CHARGERS: HostCharger[] = [
   {
@@ -25,8 +25,88 @@ export const INITIAL_CHARGERS: HostCharger[] = [
     description: 'Wallbox Pulsar Plus 22kW 3-phase charger installed on driveway. 20kW Solar net-metered system. Safe gated community with 24/7 security guard.',
     parkingInfo: 'Drive in, space on left side of driveway. 7m Type 2 cable provided.',
     isVerified: true,
+    isSmartOcpp: true,
+    isSmartEnabled: true,
+    instantBook: false,
+    bufferMinutes: 15,
+    blockedDates: ['2026-11-28', '2026-12-05'],
+    houseRules: [
+      'Strictly park inside designated EV bay',
+      'No smoking or vaping on residential premises',
+      'Respect prayer times (1:00 PM - 2:00 PM)',
+      'Keep main gate closed after entry',
+    ],
+    reviewsList: [
+      {
+        id: 'rev-h-1',
+        author: 'Bilal Ahmed',
+        vehicle: 'Changan Deepal S07',
+        rating: 5,
+        comment: 'Super fast 22kW charging. Host Hamza had the gate code ready on SMS. Driveway was clean and shaded.',
+        date: '2026-11-16T18:30:00Z',
+        hostReply: {
+          replyText: 'Thanks Bilal! Glad the solar charging served your Deepal well. Drive safe!',
+          repliedAt: '2026-11-16T19:15:00Z',
+        },
+      },
+      {
+        id: 'rev-h-2',
+        author: 'Zainab Tariq',
+        vehicle: 'MG 4 EV Excite',
+        rating: 4.8,
+        comment: 'Great solar net-metered rate. Clean parking space in DHA Sector C.',
+        date: '2026-11-14T11:20:00Z',
+      },
+      {
+        id: 'rev-h-3',
+        author: 'Usman Ghani',
+        vehicle: 'BYD Atto 3',
+        rating: 5,
+        comment: 'Reliable three-phase power. Was able to charge to 80% in under 2 hours without any trips.',
+        date: '2026-11-10T14:45:00Z',
+        hostReply: {
+          replyText: 'Appreciate the feedback Usman Bhai. Always welcome at our solar hub.',
+          repliedAt: '2026-11-10T15:30:00Z',
+        },
+      },
+    ],
     coordinates: { lat: 31.4682, lng: 74.3912 },
     createdAt: '2026-01-10T08:00:00.000Z',
+    updatedAt: '2026-11-17T14:00:00.000Z',
+  },
+  {
+    id: 'charger-host-2',
+    name: 'Gulberg Home Wallbox (Standard)',
+    hostName: 'Hamza Khan',
+    hostId: 'host-101',
+    avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=120&auto=format&fit=crop',
+    address: 'Block B, Main Market, Gulberg II',
+    city: 'Lahore',
+    distanceKm: 4.2,
+    rating: 4.7,
+    reviewCount: 12,
+    connectorType: 'Type 2',
+    powerKw: 7.4,
+    ratePerKwhPaisa: 5500, // Rs. 55.00
+    unattendedFeePaisa: 10000,
+    available: false, // Paused
+    status: 'approved',
+    isSolarNetMetered: false,
+    isSmartOcpp: false, // Non-smart: Solar telemetry hidden per rule!
+    isSmartEnabled: false,
+    instantBook: false,
+    bufferMinutes: 30,
+    blockedDates: [],
+    houseRules: [
+      'Single car porch parking',
+      'Please bring your own Type 2 cable',
+    ],
+    acceptedPayments: ['jazzcash', 'easypaisa', 'raast', 'card'],
+    description: 'Basic 7.4kW single-phase home charger. Bring your own cable.',
+    parkingInfo: 'Porch parking on right side.',
+    isVerified: true,
+    coordinates: { lat: 31.5204, lng: 74.3587 },
+    createdAt: '2026-05-10T08:00:00.000Z',
     updatedAt: '2026-11-17T14:00:00.000Z',
   },
   {

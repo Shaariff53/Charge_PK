@@ -89,10 +89,16 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = () => {
 
   const profileOptions = [
     {
-      icon: 'language-outline',
-      title: 'App Language',
-      subtitle: language === 'ur' ? 'اردو (Urdu Active)' : 'English (Western Numerals)',
-      action: () => router.push('/(auth)/language'),
+      icon: 'settings-outline',
+      title: 'App Settings & Notifications',
+      subtitle: 'Push notifications, language & offline cache',
+      action: () => router.push('/settings'),
+    },
+    {
+      icon: 'help-buoy-outline',
+      title: 'Help & 24/7 Support Desk',
+      subtitle: 'WhatsApp dispatch, emergency hotline & FAQ',
+      action: () => router.push('/support'),
     },
     {
       icon: 'card-outline',
@@ -107,22 +113,28 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = () => {
       action: () => Alert.alert('Billing Invoices', 'Monthly statements with GST breakdown available.'),
     },
     {
-      icon: 'shield-checkmark-outline',
-      title: 'Security & 2FA',
-      subtitle: 'Phone OTP & Biometric Face Lock',
-      action: () => Alert.alert('Security', 'Two-Factor Authentication is enabled for ' + (user?.phone || '')),
-    },
-    {
       icon: 'document-text-outline',
       title: 'Terms of Service',
       subtitle: 'Community EV charging & safety agreement',
-      action: () => router.push('/(auth)/terms'),
+      action: () => router.push('/legal/terms'),
     },
     {
       icon: 'lock-closed-outline',
       title: 'Privacy Policy',
       subtitle: 'SBP compliant banking & data protection',
-      action: () => router.push('/(auth)/privacy'),
+      action: () => router.push('/legal/privacy'),
+    },
+    {
+      icon: 'home-outline',
+      title: 'Host Electricity Agreement',
+      subtitle: 'Host terms & electrical safety declaration',
+      action: () => router.push('/legal/host-agreement'),
+    },
+    {
+      icon: 'speedometer-outline',
+      title: 'Driver Etiquette Guidelines',
+      subtitle: 'Overstay rules and parking etiquette',
+      action: () => router.push('/legal/driver-guidelines'),
     },
   ];
 
@@ -143,7 +155,7 @@ export const ProfileScreen: React.FC<ProfileScreenProps> = () => {
         />
         <View style={styles.profileText}>
           <Text style={styles.userName}>{user?.name || 'EV Community Member'}</Text>
-          <Text style={styles.userPhone}>{user?.phone || '+92 300 1234567'}</Text>
+          <Text style={styles.userPhone}>{user?.phone || '+92 300 9876543'}</Text>
           {user?.email && <Text style={styles.userEmail}>{user.email}</Text>}
           <View style={styles.cityPill}>
             <Ionicons name="location" size={12} color={THEME.colors.primaryDark} />

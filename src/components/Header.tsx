@@ -1,8 +1,9 @@
 import React from 'react';
 import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { UserRole } from '../types';
-import { THEME } from '../theme';
+import { UserRole } from '@/types';
+import { THEME } from '@/theme';
 
 interface HeaderProps {
   role: UserRole;
@@ -17,6 +18,15 @@ export const Header: React.FC<HeaderProps> = ({
   unreadCount = 2,
   onOpenNotifications,
 }) => {
+  const router = useRouter();
+
+  const handleNotificationsPress = () => {
+    if (onOpenNotifications) {
+      onOpenNotifications();
+    } else {
+      router.push('/notifications');
+    }
+  };
   return (
     <View style={styles.container}>
       <View style={styles.brandRow}>
@@ -62,7 +72,7 @@ export const Header: React.FC<HeaderProps> = ({
 
         <TouchableOpacity
           style={styles.notifButton}
-          onPress={onOpenNotifications}
+          onPress={handleNotificationsPress}
           activeOpacity={0.7}
         >
           <Ionicons name="notifications-outline" size={22} color={THEME.colors.textPrimary} />

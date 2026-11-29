@@ -56,7 +56,7 @@ export default function HostTabsLayout() {
       <Tabs.Screen
         name="chargers"
         options={{
-          title: 'My Charger',
+          title: 'Stations',
           tabBarIcon: ({ color, focused }) => (
             <Ionicons name={focused ? 'flash' : 'flash-outline'} size={22} color={color ? String(color) : undefined} />
           ),

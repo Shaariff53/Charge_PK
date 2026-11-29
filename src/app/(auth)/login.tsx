@@ -26,7 +26,7 @@ export default function LoginScreen() {
   const setTempAuth = useAppStore((state) => state.setTempAuth);
   const isTablet = width >= 768;
 
-  const [rawPhone, setRawPhone] = useState('300 1234567');
+  const [rawPhone, setRawPhone] = useState('');
   const [agreedToTerms, setAgreedToTerms] = useState(true);
   const [loading, setLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -40,7 +40,7 @@ export default function LoginScreen() {
     if (!phoneValidation.isValid) {
       setErrorMessage(
         phoneValidation.error ||
-          'Please enter a valid Pakistani mobile number (e.g. 0300-1234567).'
+          'Please enter a valid Pakistani mobile number (e.g. 0300-9876543).'
       );
       return;
     }

@@ -19,7 +19,9 @@ export function useActiveSession() {
     if (!sessionQuery.data || sessionQuery.data.status !== 'charging') return;
 
     const interval = setInterval(async () => {
-      const updated = await sessionRepository.simulateTick(sessionQuery.data!.id);
+      const sessionId = sessionQuery.data?.id;
+      if (!sessionId) return;
+      const updated = await sessionRepository.simulateTick(sessionId);
       if (updated) {
         queryClient.setQueryData(['activeSession', userId], updated);
       }

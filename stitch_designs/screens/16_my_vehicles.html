@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+  <title>Charge.pk - My EV Garage</title>
+  <!-- Material Symbols Outlined -->
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+  <!-- Google Fonts: Inter & Plus Jakarta Sans -->
+  <link href="https://fonts.googleapis.com" rel="preconnect"/>
+  <link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet"/>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          colors: {
+            "primary": "#004328",
+            "primary-container": "#0d5c3a",
+            "on-primary": "#ffffff",
+            "on-primary-container": "#8ad2a7",
+            "primary-fixed": "#a9f3c5",
+            "primary-fixed-dim": "#8ed6aa",
+            "secondary": "#006c4a",
+            "secondary-container": "#82f5c1",
+            "secondary-fixed": "#85f8c4",
+            "secondary-fixed-dim": "#68dba9",
+            "on-secondary-container": "#00714e",
+            "tertiary": "#533200",
+            "tertiary-container": "#724700",
+            "tertiary-fixed": "#ffddb8",
+            "tertiary-fixed-dim": "#ffb95f",
+            "on-tertiary-container": "#ffb451",
+            "surface": "#faf8ff",
+            "surface-dim": "#d2d9f4",
+            "surface-bright": "#faf8ff",
+            "surface-container-lowest": "#ffffff",
+            "surface-container-low": "#f2f3ff",
+            "surface-container": "#eaedff",
+            "surface-container-high": "#e2e7ff",
+            "surface-container-highest": "#dae2fd",
+            "on-surface": "#131b2e",
+            "on-surface-variant": "#404942",
+            "outline": "#707971",
+            "outline-variant": "#bfc9c0",
+            "error": "#ba1a1a",
+            "error-container": "#ffdad6",
+            "surface-tint": "#226b47"
+          },
+          borderRadius: {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "2xl": "1rem",
+            "3xl": "1.5rem",
+            "full": "9999px"
+          },
+          fontFamily: {
+            "body-md": ["Inter", "sans-serif"],
+            "label-md": ["Inter", "sans-serif"],
+            "label-sm": ["Inter", "sans-serif"],
+            "headline-lg": ["Plus Jakarta Sans", "sans-serif"],
+            "body-lg": ["Inter", "sans-serif"],
+            "headline-sm": ["Plus Jakarta Sans", "sans-serif"],
+            "headline-xl": ["Plus Jakarta Sans", "sans-serif"],
+            "label-lg": ["Inter", "sans-serif"],
+            "headline-md": ["Plus Jakarta Sans", "sans-serif"],
+            "numeric-stat": ["Plus Jakarta Sans", "sans-serif"],
+            "body-sm": ["Inter", "sans-serif"]
+          },
+          fontSize: {
+            "body-md": ["14px", { "lineHeight": "20px", "fontWeight": "400" }],
+            "label-md": ["12px", { "lineHeight": "16px", "letterSpacing": "0.02em", "fontWeight": "600" }],
+            "label-sm": ["11px", { "lineHeight": "14px", "letterSpacing": "0.04em", "fontWeight": "700" }],
+            "headline-lg": ["26px", { "lineHeight": "34px", "letterSpacing": "-0.02em", "fontWeight": "700" }],
+            "body-lg": ["16px", { "lineHeight": "24px", "fontWeight": "400" }],
+            "headline-sm": ["18px", { "lineHeight": "24px", "fontWeight": "600" }],
+            "headline-xl": ["32px", { "lineHeight": "40px", "letterSpacing": "-0.02em", "fontWeight": "800" }],
+            "label-lg": ["14px", { "lineHeight": "20px", "letterSpacing": "0.01em", "fontWeight": "600" }],
+            "headline-md": ["20px", { "lineHeight": "28px", "letterSpacing": "-0.01em", "fontWeight": "700" }],
+            "numeric-stat": ["28px", { "lineHeight": "32px", "letterSpacing": "-0.03em", "fontWeight": "800" }],
+            "body-sm": ["12px", { "lineHeight": "16px", "fontWeight": "400" }]
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+      line-height: 1;
+      display: inline-block;
+      vertical-align: middle;
+    }
+    .material-symbols-fill {
+      font-variation-settings: 'FILL' 1, 'wght' 500, 'GRAD' 0, 'opsz' 24;
+    }
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    body { min-height: max(844px, 100dvh); }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body-md antialiased min-h-screen flex justify-center selection:bg-secondary-container selection:text-on-secondary-container">
+  <div class="w-full max-w-md bg-surface-container-lowest min-h-screen flex flex-col relative pb-8 shadow-2xl">
+    <!-- OS Status Bar -->
+    <div class="w-full h-11 px-6 pt-3 flex justify-between items-center bg-surface-container-lowest z-30 select-none">
+      <span class="font-headline-sm text-body-sm font-semibold tracking-tight text-on-surface">9:41</span>
+      <div class="flex items-center gap-1.5 text-on-surface">
+        <span class="material-symbols-outlined text-[15px]">signal_cellular_4_bar</span>
+        <span class="material-symbols-outlined text-[15px]">wifi</span>
+        <span class="material-symbols-outlined text-[18px]">battery_full</span>
+      </div>
+    </div>
+
+    <header class="flex items-center justify-between px-4 h-14 border-b border-surface-container-high/40">
+      <span class="font-headline-sm text-headline-sm font-bold text-on-surface">My EV Garage</span>
+      <button class="bg-primary text-on-primary px-3 py-1.5 rounded-full text-xs font-bold flex items-center gap-1 shadow-sm">
+        <span class="material-symbols-outlined text-[16px]">add</span> Add EV
+      </button>
+    </header>
+
+    <main class="flex-1 px-5 pt-4 flex flex-col gap-4 overflow-y-auto no-scrollbar">
+      <!-- Primary Car Card -->
+      <div class="bg-surface-container-lowest border-2 border-primary rounded-2xl p-4 shadow-sm flex flex-col gap-3">
+        <div class="flex justify-between items-start">
+          <div>
+            <div class="flex items-center gap-2">
+              <h3 class="font-headline-sm font-bold text-on-surface">BYD Atto 3</h3>
+              <span class="bg-primary text-on-primary px-2 py-0.5 rounded text-[10px] font-bold">PRIMARY</span>
+            </div>
+            <span class="font-mono text-xs text-outline font-bold">LEB-24-9182 • Lahore</span>
+          </div>
+          <span class="material-symbols-outlined text-outline">edit</span>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2 bg-surface-container-low rounded-xl p-3 text-center border border-outline-variant/30">
+          <div>
+            <span class="text-[10px] text-outline block">Battery</span>
+            <span class="font-bold text-sm text-on-surface">60.5 kWh</span>
+          </div>
+          <div>
+            <span class="text-[10px] text-outline block">Connector</span>
+            <span class="font-bold text-sm text-primary">CCS 2 Combo</span>
+          </div>
+          <div>
+            <span class="text-[10px] text-outline block">Range</span>
+            <span class="font-bold text-sm text-on-surface">420 km</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Secondary Vehicle -->
+      <div class="bg-surface-container-low border border-outline-variant/60 rounded-2xl p-4 shadow-sm flex flex-col gap-3">
+        <div class="flex justify-between items-start">
+          <div>
+            <h3 class="font-headline-sm font-bold text-on-surface">MG4 EV Excite</h3>
+            <span class="font-mono text-xs text-outline font-bold">ICT-23-4019 • Islamabad</span>
+          </div>
+          <span class="text-xs font-bold text-primary">Set Primary</span>
+        </div>
+        <div class="grid grid-cols-3 gap-2 bg-surface-container-lowest rounded-xl p-3 text-center border border-outline-variant/30">
+          <div>
+            <span class="text-[10px] text-outline block">Battery</span>
+            <span class="font-bold text-sm text-on-surface">51.0 kWh</span>
+          </div>
+          <div>
+            <span class="text-[10px] text-outline block">Connector</span>
+            <span class="font-bold text-sm text-primary">Type 2 / CCS2</span>
+          </div>
+          <div>
+            <span class="text-[10px] text-outline block">Range</span>
+            <span class="font-bold text-sm text-on-surface">350 km</span>
+          </div>
+        </div>
+      </div>
+    </main>
+
+  </div>
+</body>
+</html>

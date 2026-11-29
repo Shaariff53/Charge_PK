@@ -24,9 +24,11 @@ export type BookingStatus =
   | 'cancelled'
   | 'active'
   | 'completed'
-  | 'disputed';
+  | 'disputed'
+  | 'no_show';
 
 export type PaymentMethodType = 'raast' | 'jazzcash' | 'easypaisa' | 'card';
+export type PaymentMethod = PaymentMethodType;
 
 export interface HostCharger {
   id: string;
@@ -58,8 +60,63 @@ export interface HostCharger {
     lat: number;
     lng: number;
   };
+  photos?: string[];
+  exactAddress?: string;
+  houseRules?: string[];
+  compatibleVehicleIds?: string[];
+  operatingHours?: Record<string, string>;
+  isSmartOcpp?: boolean;
+  isSmartEnabled?: boolean;
+  blockedDates?: string[];
+  instantBook?: boolean;
+  bufferMinutes?: number;
+  reviewsList?: Array<{
+    id: string;
+    author: string;
+    avatar?: string;
+    rating: number;
+    date: string;
+    vehicle: string;
+    comment: string;
+    hostReply?: {
+      replyText: string;
+      repliedAt: string;
+    };
+  }>;
   createdAt: string; // ISO 8601
   updatedAt: string; // ISO 8601
+}
+
+export interface PayoutRecord {
+  id: string;
+  hostId: string;
+  amountPaisa: number;
+  grossPaisa: number;
+  commissionPaisa: number; // 12%
+  method: 'raast' | 'jazzcash' | 'easypaisa';
+  accountDetails: string;
+  status: 'paid' | 'pending' | 'processing';
+  referenceNo?: string;
+  createdAt: string; // ISO 8601
+  settledAt?: string; // ISO 8601
+}
+
+export interface PayoutAccount {
+  method: 'raast' | 'jazzcash' | 'easypaisa';
+  accountTitle: string;
+  accountNumber: string;
+  bankName?: string;
+  isDefault: boolean;
+}
+
+export interface PayoutSummary {
+  availableBalancePaisa: number;
+  pendingBalancePaisa: number;
+  totalPaidPaisa: number;
+  grossEarnedPaisa: number;
+  commissionDeductedPaisa: number; // 12%
+  payoutAccount: PayoutAccount;
+  history: PayoutRecord[];
 }
 
 export interface EVVehicle {
@@ -73,6 +130,7 @@ export interface EVVehicle {
   isDefault: boolean;
   estimatedRangeKm: number;
   createdAt: string; // ISO 8601
+  updatedAt?: string; // ISO 8601
 }
 
 export interface CatalogVehicle {
@@ -178,6 +236,9 @@ export interface Booking {
   hostId: string;
   hostName: string;
   address: string;
+  exactAddress?: string;
+  gateCode?: string;
+  accessInstructions?: string;
   driverId: string;
   vehicleId: string;
   vehicleName: string;
@@ -187,7 +248,13 @@ export interface Booking {
   durationHours: number;
   estimatedKwh: number;
   ratePerKwhPaisa: number;
+  chargerFeePaisa?: number;
+  platformFeePaisa?: number;
   totalCostPaisa: number;
+  refundPaisa?: number;
+  cancelReason?: string;
+  rating?: number;
+  review?: string;
   status: BookingStatus;
   paymentMethod: PaymentMethodType;
   isRecurring: boolean;
@@ -228,6 +295,40 @@ export interface NotificationItem {
   read: boolean;
   type: 'booking' | 'session' | 'payment' | 'system';
   createdAt: string; // ISO 8601
+}
+
+export interface ChatMessage {
+  id: string;
+  bookingId: string;
+  senderId: string;
+  senderName: string;
+  senderRole: UserRole;
+  text: string;
+  createdAt: string; // ISO 8601
+  isRead: boolean;
+}
+
+export type DisputeReason =
+  | 'ice_blocking_bay'
+  | 'charger_broken_power_cut'
+  | 'host_unavailable_access_denied'
+  | 'overstay_bay_blocked'
+  | 'billing_paisa_discrepancy'
+  | 'safety_hazard_cable_damage'
+  | 'other';
+
+export interface DisputeReport {
+  id: string;
+  bookingId?: string;
+  chargerId?: string;
+  reportedByUserId: string;
+  reason: DisputeReason;
+  description: string;
+  photos: string[];
+  contactPhone: string;
+  status: 'submitted' | 'under_review' | 'resolved' | 'rejected';
+  resolutionNote?: string;
+  createdAt: string;
 }
 
 export interface UserProfile {

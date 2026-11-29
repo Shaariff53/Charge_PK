@@ -8,61 +8,132 @@ import {
   TouchableOpacity,
   Image,
   useWindowDimensions,
+  Modal,
+  Switch,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { HostCharger, formatPaisa } from '../types';
-import { THEME } from '../theme';
-import { Badge, Chip } from '../components/ui';
+import { HostCharger, EVVehicle, formatPaisa } from '@/types';
+import { THEME } from '@/theme';
+import { Badge, Chip, Button, EmptyState } from '@/components/ui';
+import { InteractiveMap } from '@/components/InteractiveMap';
+import { useUserLocation } from '@/hooks/useUserLocation';
+import { useAppStore } from '@/store/appStore';
 
-interface ExploreScreenProps {
+export interface ExploreScreenProps {
   chargers: HostCharger[];
+  defaultVehicle?: EVVehicle;
   onSelectCharger: (charger: HostCharger) => void;
   onInstantCharge: (charger: HostCharger) => void;
   onHostPromoPress?: () => void;
+  initialViewMode?: 'list' | 'map';
+  isLoading?: boolean;
+  onRefresh?: () => void;
+  isRefreshing?: boolean;
 }
 
-type CityTab = 'All Cities' | 'Lahore' | 'Karachi' | 'Islamabad' | 'M-2 Motorway';
-type QuickFilter = 'All' | 'Solar Net-Metered' | 'Fast 50kW+' | 'Type 2' | 'CCS 2';
+type CityTab = 'All Cities' | 'Lahore' | 'Karachi' | 'Islamabad' | 'M-2 Motorway' | 'Rawalpindi' | 'Faisalabad';
 
 export const ExploreScreen: React.FC<ExploreScreenProps> = ({
   chargers,
+  defaultVehicle,
   onSelectCharger,
   onInstantCharge,
   onHostPromoPress,
+  initialViewMode,
+  isLoading,
+  onRefresh,
+  isRefreshing,
 }) => {
   const { width } = useWindowDimensions();
   const isTablet = width >= 768;
 
+  const favorites = useAppStore((state) => state.favorites);
+  const toggleFavorite = useAppStore((state) => state.toggleFavorite);
+
+  const myVehicleLabel = defaultVehicle
+    ? `My Vehicle (${defaultVehicle.make} ${defaultVehicle.model})`
+    : 'Compatible with My EV';
+
+  const { city: gpsCity, loading: gpsLoading, requestPermission } = useUserLocation();
+
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCity, setSelectedCity] = useState<CityTab>('All Cities');
-  const [selectedFilter, setSelectedFilter] = useState<QuickFilter>('All');
-  const [viewMode, setViewMode] = useState<'list' | 'map'>('list');
+  const [selectedFilter, setSelectedFilter] = useState<string>(myVehicleLabel);
+  const [viewMode, setViewMode] = useState<'list' | 'map'>(initialViewMode || 'list');
+
+  // Detailed Filter Modal State
+  const [showFilterModal, setShowFilterModal] = useState(false);
+  const [filterSolarOnly, setFilterSolarOnly] = useState(false);
+  const [filterVerifiedOnly, setFilterVerifiedOnly] = useState(false);
+  const [filterAvailableNow, setFilterAvailableNow] = useState(false);
+  const [filter24_7, setFilter24_7] = useState(false);
+  const [filterMinPower, setFilterMinPower] = useState<number | null>(null);
+
+  const handleGpsLocate = async () => {
+    const granted = await requestPermission();
+    if (granted && gpsCity) {
+      setSelectedCity(gpsCity as CityTab);
+    }
+  };
+
+  const handleResetFilters = () => {
+    setSelectedCity('All Cities');
+    setSelectedFilter('All');
+    setSearchQuery('');
+    setFilterSolarOnly(false);
+    setFilterVerifiedOnly(false);
+    setFilterAvailableNow(false);
+    setFilter24_7(false);
+    setFilterMinPower(null);
+  };
 
   const filteredChargers = chargers.filter((c) => {
     // City match
     if (selectedCity !== 'All Cities') {
       if (selectedCity === 'M-2 Motorway') {
         if (!c.isM2MotorwayCorridor && c.city !== 'M-2 Motorway') return false;
-      } else if (c.city !== selectedCity) {
+      } else if (c.city.toLowerCase() !== selectedCity.toLowerCase()) {
         return false;
       }
     }
 
     // Search query
-    const query = searchQuery.toLowerCase();
-    const matchesSearch =
-      c.name.toLowerCase().includes(query) ||
-      c.address.toLowerCase().includes(query) ||
-      c.city.toLowerCase().includes(query) ||
-      c.hostName.toLowerCase().includes(query);
+    if (searchQuery.trim().length > 0) {
+      const query = searchQuery.toLowerCase();
+      const matchesSearch =
+        c.name.toLowerCase().includes(query) ||
+        c.address.toLowerCase().includes(query) ||
+        c.city.toLowerCase().includes(query) ||
+        c.hostName.toLowerCase().includes(query);
+      if (!matchesSearch) return false;
+    }
 
-    if (!matchesSearch) return false;
+    // Quick filter
+    if (selectedFilter === myVehicleLabel) {
+      if (defaultVehicle) {
+        if (defaultVehicle.connectorType === 'CCS 2') {
+          if (c.connectorType !== 'CCS 2' && c.connectorType !== 'Type 2') return false;
+        } else if (c.connectorType !== defaultVehicle.connectorType) {
+          return false;
+        }
+      }
+    } else if (selectedFilter === 'Favorites') {
+      if (!favorites.includes(c.id)) return false;
+    } else if (selectedFilter === 'Solar Net-Metered') {
+      if (!c.isSolarNetMetered) return false;
+    } else if (selectedFilter === 'Fast 50kW+') {
+      if (c.powerKw < 50) return false;
+    } else if (selectedFilter === 'Type 2') {
+      if (c.connectorType !== 'Type 2') return false;
+    } else if (selectedFilter === 'CCS 2') {
+      if (c.connectorType !== 'CCS 2') return false;
+    }
 
-    // Filter
-    if (selectedFilter === 'Solar Net-Metered') return c.isSolarNetMetered;
-    if (selectedFilter === 'Fast 50kW+') return c.powerKw >= 50;
-    if (selectedFilter === 'Type 2') return c.connectorType === 'Type 2';
-    if (selectedFilter === 'CCS 2') return c.connectorType === 'CCS 2';
+    // Detailed Modal Filters
+    if (filterSolarOnly && !c.isSolarNetMetered) return false;
+    if (filterVerifiedOnly && !c.isVerified) return false;
+    if (filterAvailableNow && !c.available) return false;
+    if (filterMinPower && c.powerKw < filterMinPower) return false;
 
     return true;
   });
@@ -121,17 +192,23 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={styles.filterScroll}
             >
-              {(['All', 'Solar Net-Metered', 'Fast 50kW+', 'Type 2', 'CCS 2'] as QuickFilter[]).map(
-                (filter) => (
-                  <Chip
-                    key={filter}
-                    label={filter}
-                    variant="filter"
-                    selected={selectedFilter === filter}
-                    onPress={() => setSelectedFilter(filter)}
-                  />
-                )
-              )}
+              {([
+                myVehicleLabel,
+                'Favorites',
+                'All',
+                'Solar Net-Metered',
+                'Fast 50kW+',
+                'Type 2',
+                'CCS 2',
+              ]).map((filter) => (
+                <Chip
+                  key={filter}
+                  label={filter}
+                  variant="filter"
+                  selected={selectedFilter === filter}
+                  onPress={() => setSelectedFilter(filter)}
+                />
+              ))}
             </ScrollView>
 
             {/* List / Map Switcher */}
@@ -273,10 +350,27 @@ export const ExploreScreen: React.FC<ExploreScreenProps> = ({
                     </View>
                   </View>
 
-                  <Badge
-                    variant={charger.available ? 'status-available' : 'status-busy'}
-                    text={charger.available ? 'Available' : 'Busy'}
-                  />
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    <TouchableOpacity
+                      onPress={() => toggleFavorite(charger.id)}
+                      style={{ width: 44, height: 44, justifyContent: 'center', alignItems: 'center' }}
+                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                      accessibilityRole="button"
+                      accessibilityLabel={
+                        favorites.includes(charger.id) ? 'Remove Favorite' : 'Save Favorite'
+                      }
+                    >
+                      <Ionicons
+                        name={favorites.includes(charger.id) ? 'heart' : 'heart-outline'}
+                        size={22}
+                        color={favorites.includes(charger.id) ? '#EF4444' : '#94A3B8'}
+                      />
+                    </TouchableOpacity>
+                    <Badge
+                      variant={charger.available ? 'status-available' : 'status-busy'}
+                      text={charger.available ? 'Available' : 'Busy'}
+                    />
+                  </View>
                 </View>
 
                 {/* Location */}

@@ -39,15 +39,14 @@ export default function TermsScreen() {
         <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator>
           <View style={styles.badgeRow}>
             <View style={styles.versionBadge}>
-              <Text style={styles.versionBadgeText}>Version 2.4 • Effective November 2026</Text>
+              <Text style={styles.versionBadgeText}>DRAFT • Pending Legal Review</Text>
             </View>
           </View>
 
           <Text style={styles.intro}>
-            Welcome to <Text style={styles.bold}>Charge.pk</Text>, Pakistan's premier decentralized
-            peer-to-peer EV charging and solar micro-grid network. By creating an account, accessing
-            our mobile application, or using community chargers, you agree to comply with and be bound
-            by the following terms.
+            Welcome to <Text style={styles.bold}>Charge.pk</Text>, Pakistan's community EV charging
+            network. By creating an account, accessing our mobile application, or using community
+            chargers, you agree to comply with and be bound by the following terms.
           </Text>
 
           <View style={styles.section}>
@@ -62,10 +61,10 @@ export default function TermsScreen() {
           <View style={styles.section}>
             <Text style={styles.sectionNumber}>2. Electrical Safety & Grid Standards</Text>
             <Text style={styles.sectionBody}>
-              All host chargers listed on Charge.pk must comply with National Electric Power Regulatory
-              Authority (NEPRA) safety standards, including proper grounding/earthing and Type 2 / CCS 2
-              certified hardware. Charge.pk is not liable for electrical surges or vehicle battery
-              abnormalities resulting from substandard domestic wiring.
+              All host chargers listed on Charge.pk must comply with recognized domestic electrical
+              safety standards, including proper grounding/earthing and Type 2 / CCS 2 certified hardware.
+              Charge.pk is not liable for electrical surges or vehicle battery abnormalities resulting
+              from substandard domestic wiring.
             </Text>
           </View>
 

@@ -14,7 +14,7 @@ export default function DriverBookingsRoute() {
   const activeRole = useAppStore((state) => state.activeRole);
   const toggleRole = useAppStore((state) => state.toggleRole);
 
-  const { data: bookings = [] } = useBookings();
+  const { data: bookings = [], isLoading, refetch, isRefetching } = useBookings();
   const updateStatusMutation = useUpdateBookingStatus();
   const { startSession } = useActiveSession();
 
@@ -53,7 +53,11 @@ export default function DriverBookingsRoute() {
         bookings={bookings}
         onStartSessionFromBooking={handleStartSession}
         onCancelBooking={handleCancelBooking}
+        onSelectBooking={(id) => router.push(`/booking/${id}`)}
         onNewBookingClick={() => router.push('/(driver)/(tabs)/explore')}
+        isLoading={isLoading}
+        onRefresh={refetch}
+        isRefreshing={isRefetching}
       />
     </SafeAreaView>
   );

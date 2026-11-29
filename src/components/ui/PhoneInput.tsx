@@ -43,7 +43,7 @@ export const PhoneInput: React.FC<PhoneInputProps> = ({
         </View>
         <TextInput
           style={styles.input}
-          placeholder="300 1234567"
+          placeholder="300 9876543"
           placeholderTextColor={THEME.colors.textMuted}
           keyboardType="phone-pad"
           value={value}

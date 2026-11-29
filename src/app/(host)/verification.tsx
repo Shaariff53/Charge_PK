@@ -17,6 +17,7 @@ import { Button, Card, Badge } from '@/components/ui';
 import { useTranslation } from '@/locales/i18n';
 import { ChargerStatus, ChargerListingDraft, VerificationDocument } from '@/types';
 import { DraftService } from '@/services/draftService';
+import { CONTACT } from '@/config/contact';
 
 export default function VerificationStatusScreen() {
   const router = useRouter();
@@ -125,7 +126,7 @@ export default function VerificationStatusScreen() {
           badgeColor: '#78350F',
           title: 'Safety & CNIC Audit in Progress',
           subtitle:
-            'Our verification desk is checking your NEPRA earthing declaration, RCBO breaker rating, and utility bill. Turnaround: 4-6 business hours.',
+            'Our verification desk is checking your earthing declaration, RCBO breaker rating, and utility bill. Turnaround: 4-6 business hours.',
           actionText: 'Edit Contact Details',
           action: () => router.push('/(host)/wizard'),
         };
@@ -167,12 +168,12 @@ export default function VerificationStatusScreen() {
           badgeColor: THEME.colors.error,
           title: 'Verification Declined',
           subtitle:
-            'This installation does not meet mandatory NEPRA safety standards or the submitted CNIC could not be validated.',
+            'This installation does not meet mandatory electrical safety standards or the submitted CNIC could not be validated.',
           actionText: 'Appeal / Contact Support',
           action: () =>
             Alert.alert(
               'Verification Support',
-              'Please contact our 24/7 host verification team at host-support@charge.pk or WhatsApp +92 300 1234567.'
+              `Please contact our 24/7 host verification team at ${CONTACT.hostVerificationEmail} or WhatsApp ${CONTACT.whatsappNumber}.`
             ),
         };
       case 'suspended':
@@ -293,7 +294,7 @@ export default function VerificationStatusScreen() {
                 },
                 {
                   title: '2. Electrical & Safety Inspection',
-                  sub: 'NEPRA earthing & dedicated breaker verified',
+                  sub: 'Dedicated earthing & dedicated breaker verified',
                   isDone: status === 'approved',
                   isActive: status === 'in_review' || status === 'changes_requested',
                 },
