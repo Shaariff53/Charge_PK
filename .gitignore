@@ -30,12 +30,18 @@ yarn-error.*
 .DS_Store
 *.pem
 
-# local env files
-.env*.local
+# local env files: secrets, never commit (examples are allowed)
+.env
+.env.*
+!.env.example
 
 # typescript
 *.tsbuildinfo
 
 # generated native folders
-/ios
-/android
+apps/mobile/ios/
+apps/mobile/android/
+
+# API build output and test coverage
+apps/api/dist/
+coverage/
