@@ -28,50 +28,62 @@ Charge.pk is Pakistan's premier peer-to-peer electric vehicle (EV) charging mark
 
 ---
 
+## Repository Layout
+
+This is an npm workspaces monorepo:
+
+| Folder | What it is |
+|---|---|
+| `apps/mobile` | The Expo app (Android, iOS, web). Everything that used to be at the repository root. |
+| `apps/api` | The API server. See [apps/api/README.md](apps/api/README.md). |
+| `packages/shared` | Zod schemas, phone and money helpers used by both the app and the API. |
+| `infra` | Local Docker services (Postgres + PostGIS, Valkey) and database setup. |
+
+Paths inside the app, such as `src/app/` or `src/services/`, are now relative to `apps/mobile/`.
+
+---
+
 ## Quick Start
 
-### 1. Install Dependencies
+Requires Node.js 22 and, for the API, Docker Desktop.
+
 ```bash
-npm install
+npm install                       # once, from the repository root: installs every workspace
 ```
 
-### 2. Environment Configuration
-Copy `.env.example` to `.env` or set environment variables:
+**Mobile app**
+
 ```bash
-cp .env.example .env
+cp apps/mobile/.env.example apps/mobile/.env
+npm run mobile:web                # web browser on http://localhost:8081
+npm run mobile                    # Metro bundler for Android / iOS devices
 ```
 
-### 3. Run Development Server
+**API** (full steps in [apps/api/README.md](apps/api/README.md))
+
 ```bash
-# Start Metro bundler
-npm run start
-
-# Launch on web browser (responsive mobile simulator)
-npm run web
-
-# Launch on connected Android device / emulator
-npm run android
-
-# Launch on iOS simulator (macOS required)
-npm run ios
+npm run db:up                     # Postgres + PostGIS and Valkey in Docker
+npm run db:migrate
+npm run api                       # http://127.0.0.1:4000
 ```
 
 ---
 
-## Available Scripts
+## Available Scripts (from the repository root)
 
 | Command | Purpose |
 |---|---|
-| `npm run start` | Starts Metro bundler |
-| `npm run web` | Starts web server on port 8081 |
-| `npm run android` | Starts Expo dev client on Android |
-| `npm run ios` | Starts Expo dev client on iOS |
-| `npm run typecheck` | Runs strict TypeScript validation (`tsc --noEmit`) |
-| `npm run doctor` | Runs Expo project diagnostics (`expo-doctor`) |
-| `npm run export:web` | Exports production static web bundle to `dist/` |
+| `npm run mobile` / `npm run mobile:web` | Start the app (Metro / web) |
+| `npm run api` | Start the API with reload on save |
+| `npm run db:up` / `npm run db:down` | Start or stop the local database and Valkey |
+| `npm run db:migrate` | Apply database migrations |
+| `npm run typecheck` | TypeScript check in every workspace |
+| `npm test` | Tests in every workspace |
+
+App-only commands still work inside `apps/mobile` (`npm run android`, `npm run doctor`, `npm run export:web`).
 
 ---
 
 ## Architecture & Backend Handoff
 
-For the comprehensive technical specification, backend API repository contracts, database domain models, status state machines, and business rules, please consult **[CONTEXT.md](file:///home/shaariff/Downloads/Charge.pk/CONTEXT.md)**.
+For the comprehensive technical specification, backend API repository contracts, database domain models, status state machines, and business rules, please consult **[CONTEXT.md](CONTEXT.md)**.

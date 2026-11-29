@@ -7,6 +7,8 @@
 > **Last Verified:** November 24, 2026  
 > **Build Health:** Strict TypeScript Pass (0 errors) | Expo Doctor (20/20 passed) | Production Web Export (40 bundles)
 
+> **Update, November 29, 2026:** the repository is now a monorepo. The app described below lives in `apps/mobile/` (all `src/...` paths are relative to it), the backend has started in `apps/api/`, and shared schemas are in `packages/shared/`. Login (phone OTP, tokens, sessions) and user profile endpoints exist; the app still uses its mock repositories until it is wired to the API.
+
 ---
 
 ## 1. Product Summary
