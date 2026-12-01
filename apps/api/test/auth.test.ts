@@ -114,6 +114,19 @@ describe('OTP sending limits (SMS cost and abuse)', () => {
     expect(ctx.sms.sent).toHaveLength(1);
   });
 
+  it('does not use up a send when a request is refused by the resend cooldown', async () => {
+    const phone = randomPhone();
+    expect((await request({ phone })).statusCode).toBe(202);
+    // Impatient taps on "Resend" while the cooldown runs.
+    for (let i = 0; i < 3; i++) expect((await request({ phone })).json().error.code).toBe('otp_cooldown');
+    // The number still has its other 2 sends for this 10-minute window.
+    for (let i = 0; i < 2; i++) {
+      await ctx.redis.del(`otp:cooldown:${toE164(phone)}`);
+      expect((await request({ phone })).statusCode).toBe(202);
+    }
+    expect(ctx.sms.sent).toHaveLength(3);
+  });
+
   it('allows at most 3 codes per number per 10 minutes', async () => {
     const phone = randomPhone();
     for (let i = 0; i < 3; i++) {

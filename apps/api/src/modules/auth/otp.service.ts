@@ -49,26 +49,33 @@ export class OtpService {
   async request(phone: string, ip: string): Promise<{ expiresInSeconds: number; resendAfterSeconds: number }> {
     const c = this.config;
 
-    // Cheapest and widest checks first: per IP, then per phone.
-    for (const [key, limit, window] of [
-      [keys.ip(ip), c.OTP_MAX_PER_IP_PER_HOUR, 3600],
-      [keys.phone10m(phone), c.OTP_MAX_PER_PHONE_PER_10_MIN, 600],
-      [keys.phoneDay(phone), c.OTP_MAX_PER_PHONE_PER_DAY, 86_400],
-    ] as const) {
+    const limited = async (key: string, limit: number, window: number) => {
       const result = await hitLimit(this.redis, key, limit, window);
       if (!result.allowed) {
         this.log.warn({ phone: maskPhone(phone), limit: key.split(':')[2] }, 'OTP request rate limited');
         throw Errors.tooManyRequests(result.retryAfterSeconds);
       }
-    }
-
-    const cooldownSet = await this.redis.set(keys.cooldown(phone), '1', 'EX', c.OTP_RESEND_COOLDOWN_SECONDS, 'NX');
-    if (cooldownSet === null) {
-      const ttl = await this.redis.ttl(keys.cooldown(phone));
-      throw new AppError(429, 'otp_cooldown', 'Please wait before requesting another code.', {
+    };
+    const cooldownError = (ttl: number) =>
+      new AppError(429, 'otp_cooldown', 'Please wait before requesting another code.', {
         retryAfterSeconds: Math.max(ttl, 1),
       }, { 'retry-after': String(Math.max(ttl, 1)) });
-    }
+
+    // 1. Every request counts against the per-IP limit, so one client cannot spam.
+    await limited(keys.ip(ip), c.OTP_MAX_PER_IP_PER_HOUR, 3600);
+
+    // 2. Too soon after the last code: refuse without using up one of the number's sends,
+    //    so tapping "Resend" early never locks a real user out.
+    const cooldownTtl = await this.redis.ttl(keys.cooldown(phone));
+    if (cooldownTtl > 0) throw cooldownError(cooldownTtl);
+
+    // 3. Only requests that will really send an SMS count against the per-number limits.
+    await limited(keys.phone10m(phone), c.OTP_MAX_PER_PHONE_PER_10_MIN, 600);
+    await limited(keys.phoneDay(phone), c.OTP_MAX_PER_PHONE_PER_DAY, 86_400);
+
+    // Two simultaneous requests can both pass step 2; only one may send.
+    const cooldownSet = await this.redis.set(keys.cooldown(phone), '1', 'EX', c.OTP_RESEND_COOLDOWN_SECONDS, 'NX');
+    if (cooldownSet === null) throw cooldownError(await this.redis.ttl(keys.cooldown(phone)));
 
     const code = generateOtpCode();
     // A new code replaces any previous one, with a fresh attempt counter.

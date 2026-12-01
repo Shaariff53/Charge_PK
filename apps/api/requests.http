@@ -1,0 +1,92 @@
+### Charge.pk API: manual test requests
+# Open in VS Code with the "REST Client" extension (humao.rest-client), then click "Send Request"
+# above each block, top to bottom. The API must be running: `npm run api` from the repo root.
+#
+# In development no SMS is sent: the 6-digit code appears in the API terminal as
+#   [DEV SMS, not sent] Charge.pk code: 123456 ...
+# Copy it into @code below before sending "Verify code".
+#
+# Limits you may hit while testing: 3 codes per number per 10 min, 10 per number per day,
+# 10 per IP per hour. Reset dev counters with:
+#   docker compose -f infra/docker-compose.dev.yml exec valkey valkey-cli -a valkey_dev_only FLUSHDB
+
+@api = http://localhost:4000
+@phone = 0300 1234567
+@code = 000000
+
+### 1. Health: is the API up, and can it reach the database and Valkey?
+GET {{api}}/health/ready
+
+### 2. Request a login code (watch the API terminal for the code)
+# @name requestCode
+POST {{api}}/v1/auth/otp/request
+Content-Type: application/json
+
+{ "phone": "{{phone}}" }
+
+### 3. Verify the code (paste it into @code above first). Returns tokens and your profile.
+# @name login
+POST {{api}}/v1/auth/otp/verify
+Content-Type: application/json
+
+{
+  "phone": "{{phone}}",
+  "code": "{{code}}",
+  "device": { "id": "manual-test-device-0001", "name": "VS Code", "platform": "web" }
+}
+
+@access = {{login.response.body.accessToken}}
+@refresh = {{login.response.body.refreshToken}}
+
+### 4. Your profile
+GET {{api}}/v1/me
+Authorization: Bearer {{access}}
+
+### 5. Complete your profile (only name, email, city and language can be changed here)
+PATCH {{api}}/v1/me
+Authorization: Bearer {{access}}
+Content-Type: application/json
+
+{ "name": "Ayesha Malik", "city": "Lahore", "email": "ayesha@example.com", "language": "en" }
+
+### 6. Try to make yourself a host through the profile: must be refused (400)
+PATCH {{api}}/v1/me
+Authorization: Bearer {{access}}
+Content-Type: application/json
+
+{ "roles": ["host"] }
+
+### 7. Choose roles the proper way
+PUT {{api}}/v1/me/roles
+Authorization: Bearer {{access}}
+Content-Type: application/json
+
+{ "roles": ["driver", "host"], "activeRole": "driver" }
+
+### 8. Your signed-in devices
+GET {{api}}/v1/me/sessions
+Authorization: Bearer {{access}}
+
+### 9. Sign out one device (copy an "id" from step 8; using your current one signs you out)
+DELETE {{api}}/v1/me/sessions/00000000-0000-0000-0000-000000000000
+Authorization: Bearer {{access}}
+
+### 10. Get new tokens with the refresh token (each refresh token works ONCE)
+# @name refreshed
+POST {{api}}/v1/auth/refresh
+Content-Type: application/json
+
+{ "refreshToken": "{{refresh}}" }
+
+### 11. Send step 10's OLD refresh token again: treated as theft, the device is signed out (401)
+POST {{api}}/v1/auth/refresh
+Content-Type: application/json
+
+{ "refreshToken": "{{refresh}}" }
+
+### 12. Log out (do steps 2-3 again first if step 11 signed you out)
+POST {{api}}/v1/auth/logout
+Authorization: Bearer {{access}}
+
+### 13. Request without a token: 401
+GET {{api}}/v1/me
