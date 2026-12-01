@@ -1,71 +1,29 @@
 import React from 'react';
-import { SafeAreaView, StyleSheet, Alert } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Header } from '@/components/Header';
 import { BookingsScreen } from '@/screens/BookingsScreen';
-import { useBookings, useUpdateBookingStatus } from '@/hooks/useBookings';
-import { useActiveSession } from '@/hooks/useActiveSession';
-import { useAppStore } from '@/store/appStore';
-import { Booking } from '@/types';
-import { THEME } from '@/theme';
+import { useBookings } from '@/hooks/useBookings';
+import { useStartCharging } from '@/features/driver/useStartCharging';
 
 export default function DriverBookingsRoute() {
   const router = useRouter();
-  const activeRole = useAppStore((state) => state.activeRole);
-  const toggleRole = useAppStore((state) => state.toggleRole);
-
-  const { data: bookings = [], isLoading, refetch, isRefetching } = useBookings();
-  const updateStatusMutation = useUpdateBookingStatus();
-  const { startSession } = useActiveSession();
-
-  const handleRoleToggle = () => {
-    toggleRole();
-    router.replace('/(host)/(tabs)/dashboard');
-  };
-
-  const handleStartSession = async (booking: Booking) => {
-    await updateStatusMutation.mutateAsync({ id: booking.id, status: 'active' });
-    await startSession({
-      bookingId: booking.id,
-      chargerId: booking.chargerId,
-      chargerName: booking.chargerName,
-      hostName: booking.hostName,
-      driverId: booking.driverId,
-      vehicleName: booking.vehicleName,
-      ratePerKwhPaisa: booking.ratePerKwhPaisa,
-      powerKw: 22,
-    });
-    router.push('/(driver)/(tabs)/charge');
-  };
-
-  const handleCancelBooking = async (bookingId: string) => {
-    await updateStatusMutation.mutateAsync({ id: bookingId, status: 'cancelled' });
-  };
+  const { data: bookings = [], isLoading, isError, refetch, isRefetching } = useBookings();
+  const { start, startingId, session } = useStartCharging();
 
   return (
-    <SafeAreaView style={styles.container}>
-      <Header
-        role={activeRole}
-        onToggleRole={handleRoleToggle}
-        unreadCount={0}
-      />
-      <BookingsScreen
-        bookings={bookings}
-        onStartSessionFromBooking={handleStartSession}
-        onCancelBooking={handleCancelBooking}
-        onSelectBooking={(id) => router.push(`/booking/${id}`)}
-        onNewBookingClick={() => router.push('/(driver)/(tabs)/explore')}
-        isLoading={isLoading}
-        onRefresh={refetch}
-        isRefreshing={isRefetching}
-      />
-    </SafeAreaView>
+    <BookingsScreen
+      bookings={bookings}
+      onStartSessionFromBooking={start}
+      startingBookingId={startingId}
+      liveBookingId={session?.bookingId ?? null}
+      onSelectBooking={(id) => router.push(`/booking/${id}`)}
+      onNewBookingClick={() => router.push('/(driver)/(tabs)/explore')}
+      onOpenLiveSession={() => router.push('/(driver)/(tabs)/charge')}
+      isLoading={isLoading}
+      isError={isError}
+      onRefresh={() => {
+        refetch();
+      }}
+      isRefreshing={isRefetching}
+    />
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: THEME.colors.background,
-  },
-});

@@ -1,7 +1,8 @@
-import { I18nManager, Platform, Alert } from 'react-native';
+import { I18nManager, Platform } from 'react-native';
 import { useAppStore } from '@/store/appStore';
-import en from './en';
-import ur from './ur';
+import { useToast } from '@/ui/components/Toast';
+import { en } from './en';
+import { ur } from './ur';
 
 export { en, ur };
 
@@ -55,6 +56,8 @@ export function translate(
 export function useTranslation() {
   const language = useAppStore((state) => state.language);
   const setLanguageState = useAppStore((state) => state.setLanguage);
+  // A toast instead of Alert.alert, which does nothing on web.
+  const toast = useToast();
 
   const t = (key: string, params?: Record<string, string | number>) => {
     return translate(key, params, language);
@@ -67,13 +70,13 @@ export function useTranslation() {
       I18nManager.allowRTL(isRtl);
       I18nManager.forceRTL(isRtl);
       if (Platform.OS !== 'web') {
-        Alert.alert(
-          newLang === 'ur' ? 'زبان تبدیل ہو گئی' : 'Language Changed',
-          newLang === 'ur'
-            ? 'مکمل دائیں سے بائیں (RTL) لے آؤٹ لاگو کرنے کے لیے ایپ دوبارہ شروع کریں۔'
-            : 'Please restart the app to apply the full Left-to-Right layout on this device.',
-          [{ text: 'OK' }]
-        );
+        toast({
+          message:
+            newLang === 'ur'
+              ? 'زبان تبدیل ہو گئی۔ مکمل دائیں سے بائیں لے آؤٹ کے لیے ایپ دوبارہ شروع کریں۔'
+              : 'Language changed. Restart the app to apply the full left-to-right layout.',
+          duration: 5000,
+        });
       }
     }
   };

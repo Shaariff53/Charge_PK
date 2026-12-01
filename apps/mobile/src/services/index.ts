@@ -6,6 +6,8 @@ import { MockAuthRepository } from './mock/MockAuthRepository';
 import { MockPayoutRepository } from './mock/MockPayoutRepository';
 import { MockChatRepository } from './mock/MockChatRepository';
 import { MockDisputeRepository } from './mock/MockDisputeRepository';
+import { ApiAuthRepository } from './api/ApiAuthRepository';
+import { isApiService } from '@/config/env';
 
 import { IChargerRepository } from './interfaces/ChargerRepository';
 import { IBookingRepository } from './interfaces/BookingRepository';
@@ -20,7 +22,11 @@ export const chargerRepository: IChargerRepository = new MockChargerRepository()
 export const bookingRepository: IBookingRepository = new MockBookingRepository();
 export const vehicleRepository: IVehicleRepository = new MockVehicleRepository();
 export const sessionRepository: ISessionRepository = new MockSessionRepository();
-export const authRepository: IAuthRepository = new MockAuthRepository();
+// Each service switches to the real API when listed in EXPO_PUBLIC_API_SERVICES.
+// Only auth has a real API so far; the rest still use mock data.
+export const authRepository: IAuthRepository = isApiService('auth')
+  ? new ApiAuthRepository()
+  : new MockAuthRepository();
 export const payoutRepository: IPayoutRepository = new MockPayoutRepository();
 export const chatRepository: IChatRepository = new MockChatRepository();
 export const disputeRepository: IDisputeRepository = new MockDisputeRepository();

@@ -1,132 +1,170 @@
 import React, { useState } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  SafeAreaView,
-  ScrollView,
-  TouchableOpacity,
-  Image,
-  ActivityIndicator,
-  Modal,
-  Alert,
-  useWindowDimensions,
-} from 'react-native';
+import { View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
-import { useCharger, useVehicles, useCreateBooking } from '@/hooks';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useCharger, useChargers, useCreateBooking, useVehicles } from '@/hooks';
 import { useActiveSession } from '@/hooks/useActiveSession';
+import { useCreateDispute } from '@/hooks/useDisputes';
 import { BookingModal } from '@/components/BookingModal';
-import { formatPaisa, Booking } from '@/types';
-import { THEME } from '@/theme';
-import { Badge, Button } from '@/components/ui';
+import { HostDetailModal } from '@/components/HostDetailModal';
+import { InteractiveMap } from '@/components/InteractiveMap';
 import { useAppStore } from '@/store/appStore';
+import { ENV } from '@/config/env';
+import { formatPaisa, type Booking } from '@/types';
+import {
+  Avatar,
+  Badge,
+  Button,
+  Card,
+  Divider,
+  EmptyState,
+  ErrorState,
+  Icon,
+  IconButton,
+  Rating,
+  Row,
+  Screen,
+  SectionHeader,
+  Skeleton,
+  Stack,
+  Text,
+  TopBar,
+  makeStyles,
+  useConfirm,
+  useTheme,
+  useToast,
+} from '@/ui';
+import { availability, formatKm, formatKw, isCompatible, publicArea, solarShare } from '@/features/explore/chargerUtils';
+import { Callout, FactTile, HostTrustBadges, PhotoCarousel, ReportSheet, ReviewItem, type ReviewData } from '@/features/explore/DetailParts';
+import { centerCamera, fuzz } from '@/features/explore/geo';
+
+const FALLBACK_PHOTOS = [
+  'https://images.unsplash.com/photo-1593941707882-a5bba14938c7?w=800&auto=format&fit=crop',
+  'https://images.unsplash.com/photo-1558441719-8b489c63f771?w=800&auto=format&fit=crop',
+  'https://images.unsplash.com/photo-1617788138017-80ad40651399?w=800&auto=format&fit=crop',
+];
+
+const FALLBACK_RULES = [
+  'Strictly reverse park into the designated EV bay',
+  'No smoking or vaping on residential premises',
+  'Please do not block the host driveway or entrance gate',
+  'Contact host on Charge.pk chat if gate is locked upon arrival',
+];
+
+const FALLBACK_REVIEWS: ReviewData[] = [
+  { id: 'rev-1', author: 'Zubair Ahmed', vehicle: 'BYD Atto 3', rating: 5, comment: 'Flawless 22kW charging. Host Hamza served hot chai while I waited. Safe neighborhood!', date: '2026-11-15T10:30:00Z' },
+  { id: 'rev-2', author: 'Fatima Noor', vehicle: 'Deepal S07', rating: 5, comment: 'Great solar net-metered rate. Clean driveway and long cable easily reached both sides.', date: '2026-11-12T16:45:00Z' },
+  { id: 'rev-3', author: 'Ali Raza', vehicle: 'MG4 EV', rating: 4.8, comment: 'Reliable power, no voltage dips even during afternoon peak. Highly recommend.', date: '2026-11-08T09:15:00Z' },
+];
+
+const AMENITY: Record<string, { label: string; icon: 'cafe-outline' | 'wifi-outline' | 'business-outline' | 'water-outline' }> = {
+  chai: { label: 'Chai', icon: 'cafe-outline' },
+  wifi: { label: 'Wi-Fi', icon: 'wifi-outline' },
+  prayer_room: { label: 'Prayer room', icon: 'business-outline' },
+  restroom: { label: 'Restroom', icon: 'water-outline' },
+};
 
 export default function ChargerDetailRoute() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const { width } = useWindowDimensions();
+  const t = useTheme();
+  const styles = useStyles();
+  const insets = useSafeAreaInsets();
+  const toast = useToast();
+  const confirm = useConfirm();
 
-  const { data: charger, isLoading } = useCharger(id);
+  const { data: charger, isLoading, isError, refetch } = useCharger(id);
+  const { data: allChargers = [] } = useChargers();
   const { data: vehicles = [] } = useVehicles();
   const { startSession } = useActiveSession();
   const createBookingMutation = useCreateBooking();
-
+  const createDispute = useCreateDispute();
+  const user = useAppStore((s) => s.user);
   const favorites = useAppStore((state) => state.favorites);
   const toggleFavorite = useAppStore((state) => state.toggleFavorite);
 
   const [bookingVisible, setBookingVisible] = useState(false);
-  const [reportModalVisible, setReportModalVisible] = useState(false);
-  const [selectedReportReason, setSelectedReportReason] = useState<string | null>(null);
-  const [activePhotoIndex, setActivePhotoIndex] = useState(0);
+  const [hostVisible, setHostVisible] = useState(false);
+  const [reportVisible, setReportVisible] = useState(false);
+  const [starting, setStarting] = useState(false);
 
-  if (isLoading || !charger) {
+  const goBack = () => (router.canGoBack() ? router.back() : router.replace('/(driver)/(tabs)/explore'));
+
+  if (isLoading) {
     return (
-      <SafeAreaView style={styles.container}>
-        <View style={styles.center}>
-          <ActivityIndicator size="large" color={THEME.colors.primary} />
-          <Text style={styles.loadingText}>Loading Charger {id}...</Text>
-        </View>
-      </SafeAreaView>
+      <Screen padded={false} safeTop={false}>
+        <Skeleton height={248} radius={0} style={{ marginTop: -t.space.sm }} />
+        <Stack gap="md" padding="xl">
+          <Skeleton height={28} width="75%" />
+          <Skeleton height={16} width="50%" />
+          <Row gap="sm">
+            <Skeleton height={24} width={90} radius={12} />
+            <Skeleton height={24} width={110} radius={12} />
+          </Row>
+          <Row gap="md">
+            <Skeleton height={92} width="48%" radius={16} />
+            <Skeleton height={92} width="48%" radius={16} />
+          </Row>
+          <Skeleton height={72} radius={16} />
+        </Stack>
+      </Screen>
+    );
+  }
+
+  if (isError || !charger) {
+    return (
+      <Screen header={<TopBar title="Charger" back={goBack} />}>
+        {isError ? (
+          <ErrorState title="This charger did not load" onAction={() => refetch()} />
+        ) : (
+          <EmptyState icon="flash-off-outline" title="This charger is no longer listed" message="The host may have paused or removed it. Find another charger nearby." actionLabel="Back to the map" onAction={() => router.replace('/(driver)/(tabs)/explore')} />
+        )}
+      </Screen>
     );
   }
 
   const defaultVehicle = vehicles.find((v) => v.isDefault) || vehicles[0];
-  const isCompatible =
-    !defaultVehicle ||
-    charger.connectorType === defaultVehicle.connectorType ||
-    (defaultVehicle.connectorType === 'CCS 2' && charger.connectorType === 'Type 2');
-
-  const photos = charger.photos && charger.photos.length > 0
-    ? charger.photos
-    : [
-        'https://images.unsplash.com/photo-1593941707882-a5bba14938c7?w=800&auto=format&fit=crop',
-        'https://images.unsplash.com/photo-1558441719-8b489c63f771?w=800&auto=format&fit=crop',
-        'https://images.unsplash.com/photo-1617788138017-80ad40651399?w=800&auto=format&fit=crop',
-      ];
-
-  const houseRules = charger.houseRules && charger.houseRules.length > 0
-    ? charger.houseRules
-    : [
-        'Strictly reverse park into the designated EV bay',
-        'No smoking or vaping on residential premises',
-        'Please do not block the host driveway or entrance gate',
-        'Contact host on Charge.pk chat if gate is locked upon arrival',
-      ];
-
-  const reviews = [
-    {
-      id: 'rev-1',
-      authorName: 'Zubair Ahmed',
-      vehicleModel: 'BYD Atto 3',
-      rating: 5,
-      comment: 'Flawless 22kW charging. Host Hamza served hot chai while I waited. Safe neighborhood!',
-      date: '2026-11-15T10:30:00Z',
-    },
-    {
-      id: 'rev-2',
-      authorName: 'Fatima Noor',
-      vehicleModel: 'Deepal S07',
-      rating: 5,
-      comment: 'Great solar net-metered rate. Clean driveway and long cable easily reached both sides.',
-      date: '2026-11-12T16:45:00Z',
-    },
-    {
-      id: 'rev-3',
-      authorName: 'Ali Raza',
-      vehicleModel: 'MG4 EV',
-      rating: 4.8,
-      comment: 'Reliable power, no voltage dips even during afternoon peak. Highly recommend.',
-      date: '2026-11-08T09:15:00Z',
-    },
-  ];
-
-  const formatReviewDate = (isoString: string) => {
-    try {
-      const d = new Date(isoString);
-      return new Intl.DateTimeFormat('en-PK', {
-        timeZone: 'Asia/Karachi',
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric',
-      }).format(d);
-    } catch {
-      return isoString;
-    }
-  };
+  const compatible = isCompatible(charger, defaultVehicle);
+  const status = availability(charger);
+  const solar = solarShare(charger);
+  const isFav = favorites.includes(charger.id);
+  const photos = charger.photos && charger.photos.length > 0 ? charger.photos : FALLBACK_PHOTOS;
+  const houseRules = charger.houseRules && charger.houseRules.length > 0 ? charger.houseRules : FALLBACK_RULES;
+  const reviews: ReviewData[] = charger.reviewsList && charger.reviewsList.length > 0 ? charger.reviewsList : FALLBACK_REVIEWS;
+  const hostListings = allChargers.filter((c) => c.hostId === charger.hostId).length;
+  const commissionPercent = Math.round(ENV.COMMISSION_RATE * 100);
+  const exampleKwh = 20;
+  const exampleEnergy = exampleKwh * charger.ratePerKwhPaisa;
+  const exampleTotal = exampleEnergy + Math.round(exampleEnergy * ENV.COMMISSION_RATE);
+  const area = publicArea(charger);
+  const approx = fuzz(charger.coordinates, charger.id);
 
   const handleInstantCharge = async () => {
-    await startSession({
-      chargerId: charger.id,
-      chargerName: charger.name,
-      hostName: charger.hostName,
-      driverId: 'usr-901',
-      vehicleName: defaultVehicle ? `${defaultVehicle.make} ${defaultVehicle.model}` : 'EV Vehicle',
-      ratePerKwhPaisa: charger.ratePerKwhPaisa,
-      solarPercentage: charger.solarPercentage,
-      powerKw: charger.powerKw,
+    const ok = await confirm({
+      title: 'Start charging now?',
+      message: `You pay ${formatPaisa(charger.ratePerKwhPaisa)} per kWh for the energy delivered, plus a ${commissionPercent}% platform fee. Stop any time.`,
+      confirmLabel: 'Start charging',
+      icon: 'flash-outline',
     });
-    router.replace('/(driver)/(tabs)/charge');
+    if (!ok) return;
+    setStarting(true);
+    try {
+      await startSession({
+        chargerId: charger.id,
+        chargerName: charger.name,
+        hostName: charger.hostName,
+        driverId: user?.id || 'usr-901',
+        vehicleName: defaultVehicle ? `${defaultVehicle.make} ${defaultVehicle.model}` : 'EV Vehicle',
+        ratePerKwhPaisa: charger.ratePerKwhPaisa,
+        solarPercentage: charger.solarPercentage,
+        powerKw: charger.powerKw,
+      });
+      router.replace('/(driver)/(tabs)/charge');
+    } catch (err: unknown) {
+      toast({ message: err instanceof Error ? err.message : 'Could not start charging. Try again.', tone: 'danger' });
+    } finally {
+      setStarting(false);
+    }
   };
 
   const handleConfirmBooking = async (booking: Booking) => {
@@ -134,879 +172,351 @@ export default function ChargerDetailRoute() {
     router.replace('/(driver)/(tabs)/bookings');
   };
 
-  const handleReportSubmit = () => {
-    if (!selectedReportReason) {
-      Alert.alert('Select Reason', 'Please select a reason for reporting this charger.');
-      return;
-    }
-    setReportModalVisible(false);
-    setSelectedReportReason(null);
-    Alert.alert(
-      'Report Submitted',
-      'Thank you for keeping Charge.pk safe. Our community operations team will review this station within 2 hours.'
-    );
-  };
+  const footer = (
+    <Row gap="lg" style={styles.footer}>
+      <Stack flex={1} gap="xxs">
+        <Row gap="xs" align="flex-end">
+          <Text variant="title2" tabular>
+            {formatPaisa(charger.ratePerKwhPaisa)}
+          </Text>
+          <Text variant="subhead" tone="secondary" style={styles.perUnit}>
+            per kWh
+          </Text>
+        </Row>
+        <Text variant="caption" tone="tertiary" numberOfLines={1}>
+          + {commissionPercent}% platform fee, nothing else
+        </Text>
+      </Stack>
+      <Button title="Book" icon="calendar-outline" size="lg" onPress={() => setBookingVisible(true)} style={styles.bookButton} />
+    </Row>
+  );
 
   return (
-    <SafeAreaView style={styles.container}>
-      {/* Top Header */}
-      <View style={styles.header}>
-        <TouchableOpacity
-          onPress={() => router.back()}
-          style={styles.backBtn}
-          accessibilityRole="button"
-          accessibilityLabel="Back"
-        >
-          <Ionicons name="arrow-back" size={22} color={THEME.colors.textPrimary} />
-        </TouchableOpacity>
-        <Text style={styles.headerTitle} numberOfLines={1}>{charger.name}</Text>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-          <TouchableOpacity
-            onPress={() => toggleFavorite(charger.id)}
-            style={styles.reportHeaderBtn}
-            accessibilityRole="button"
-            accessibilityLabel={favorites.includes(charger.id) ? 'Remove Favorite' : 'Save Favorite'}
-          >
-            <Ionicons
-              name={favorites.includes(charger.id) ? 'heart' : 'heart-outline'}
-              size={20}
-              color={favorites.includes(charger.id) ? '#EF4444' : THEME.colors.textMuted}
+    <Screen padded={false} safeTop={false} footer={footer}>
+      <View style={styles.hero}>
+        <PhotoCarousel photos={photos} name={charger.name} />
+        <View style={[styles.heroBar, { top: insets.top + t.space.sm }]} pointerEvents="box-none">
+          <IconButton icon="arrow-back" variant="outline" accessibilityLabel="Go back" onPress={goBack} />
+          <Row gap="sm">
+            <IconButton
+              icon={isFav ? 'heart' : 'heart-outline'}
+              tone={isFav ? 'danger' : 'default'}
+              variant="outline"
+              selected={isFav}
+              accessibilityLabel={isFav ? 'Remove from saved' : 'Save charger'}
+              onPress={() => {
+                toggleFavorite(charger.id);
+                toast({ message: isFav ? 'Removed from saved chargers' : 'Saved. Find it under the Saved filter.', tone: isFav ? 'neutral' : 'success' });
+              }}
             />
-          </TouchableOpacity>
-          <TouchableOpacity
-            onPress={() => setReportModalVisible(true)}
-            style={styles.reportHeaderBtn}
-            accessibilityRole="button"
-            accessibilityLabel="Report Charger"
-          >
-            <Ionicons name="flag-outline" size={18} color={THEME.colors.textMuted} />
-          </TouchableOpacity>
+            <IconButton icon="flag-outline" variant="outline" accessibilityLabel="Report this listing" onPress={() => setReportVisible(true)} />
+          </Row>
         </View>
       </View>
 
-      <ScrollView style={styles.content} contentContainerStyle={styles.scrollContent}>
-        {/* Photo Gallery Carousel */}
-        <View style={styles.carouselContainer}>
-          <ScrollView
-            horizontal
-            pagingEnabled
-            showsHorizontalScrollIndicator={false}
-            onScroll={(e) => {
-              const slide = Math.round(e.nativeEvent.contentOffset.x / (width > 640 ? 640 : width));
-              setActivePhotoIndex(slide);
-            }}
-            scrollEventThrottle={16}
-          >
-            {photos.map((uri, idx) => (
-              <Image
-                key={idx}
-                source={{ uri }}
-                style={[styles.carouselImage, { width: width > 640 ? 640 : width }]}
-                resizeMode="cover"
-              />
-            ))}
-          </ScrollView>
-
-          {/* Photo Count Pill */}
-          <View style={styles.photoCountBadge}>
-            <Ionicons name="camera" size={12} color="#FFFFFF" />
-            <Text style={styles.photoCountText}>
-              {activePhotoIndex + 1} / {photos.length}
-            </Text>
-          </View>
-        </View>
-
-        {/* Host Profile */}
-        <View style={styles.hostRow}>
-          <Image source={{ uri: charger.avatar }} style={styles.avatar} />
-          <View style={styles.hostInfo}>
-            <View style={styles.nameRow}>
-              <Text style={styles.chargerTitle}>{charger.name}</Text>
-              {charger.isVerified && <Badge variant="verified" />}
-            </View>
-            <Text style={styles.hostSub}>Hosted by {charger.hostName}</Text>
-            <View style={styles.ratingRow}>
-              <Ionicons name="star" size={14} color="#f59e0b" />
-              <Text style={styles.ratingText}>
-                {charger.rating} ({charger.reviewCount} community reviews)
-              </Text>
-            </View>
-          </View>
-          <Badge
-            variant={charger.available ? 'status-available' : 'status-busy'}
-            text={charger.available ? 'Available' : 'Busy'}
-          />
-        </View>
-
-        {/* Vehicle Compatibility Banner */}
-        <View style={[styles.compatBanner, isCompatible ? styles.compatBannerOk : styles.compatBannerWarn]}>
-          <Ionicons
-            name={isCompatible ? 'checkmark-circle' : 'alert-circle'}
-            size={20}
-            color={isCompatible ? '#059669' : '#D97706'}
-          />
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.compatTitle, isCompatible ? styles.compatTitleOk : styles.compatTitleWarn]}>
-              {isCompatible
-                ? `Works with your ${defaultVehicle?.make || 'EV'} ${defaultVehicle?.model || ''}`
-                : `Adapter Required for ${defaultVehicle?.make || 'your EV'}`}
-            </Text>
-            <Text style={styles.compatSub}>
-              {isCompatible
-                ? `Station provides ${charger.connectorType} which directly mates with your vehicle port.`
-                : `Station provides ${charger.connectorType}, but your default EV uses ${defaultVehicle?.connectorType || 'another connector'}.`}
-            </Text>
-          </View>
-        </View>
-
-        {/* Location & Exact Address Privacy Notice */}
-        <View style={styles.addressBox}>
-          <Ionicons name="location" size={20} color={THEME.colors.primary} />
-          <View style={styles.addressTextGroup}>
-            <Text style={styles.addressVal}>{charger.address}</Text>
-            <Text style={styles.cityVal}>
-              {charger.city} · {charger.distanceKm} km away
-            </Text>
-          </View>
-        </View>
-
-        <View style={styles.privacyNotice}>
-          <Ionicons name="lock-closed" size={15} color="#475569" />
-          <Text style={styles.privacyText}>
-            Exact house number and gate security passcode are kept confidential and revealed automatically once your booking is approved by {charger.hostName}.
+      <Stack gap="xxxl" style={styles.body}>
+        {/* Title */}
+        <Stack gap="sm">
+          <Text variant="title1" accessibilityRole="header">
+            {charger.name}
           </Text>
-        </View>
-
-        {/* Solar Card */}
-        {charger.isSolarNetMetered && (
-          <View style={styles.solarModalBox}>
-            <View style={styles.solarModalHeader}>
-              <Text style={styles.solarModalTitle}>☀️ {charger.solarPercentage}% Solar Net-Metered</Text>
-              <Badge variant="solar" solarPercentage={charger.solarPercentage || 85} />
-            </View>
-            <Text style={styles.solarModalSub}>
-              Powered by an on-grid residential solar array ({charger.powerGrid || 'LESCO Net-Metered'}). Clean, low-carbon Pakistani energy.
+          <Row gap="xs" wrap>
+            <Rating value={charger.rating} count={charger.reviewCount} size="md" />
+            <Text variant="subhead" tone="tertiary">
+              ·
             </Text>
-          </View>
+            <Text variant="subhead" tone="secondary">
+              {area}
+            </Text>
+            <Text variant="subhead" tone="tertiary">
+              ·
+            </Text>
+            <Text variant="subhead" tone="secondary" tabular>
+              {formatKm(charger.distanceKm)} away
+            </Text>
+          </Row>
+          <Row gap="xs" wrap style={styles.badges}>
+            <Badge label={status.label} tone={status.tone} dot size="md" />
+            {charger.isVerified ? <Badge label="Verified" tone="primary" icon="shield-checkmark" size="md" /> : null}
+            {charger.instantBook ? <Badge label="Instant booking" tone="success" icon="flash" size="md" /> : null}
+          </Row>
+        </Stack>
+
+        {/* Compatibility */}
+        {defaultVehicle ? (
+          compatible ? (
+            <Callout tone="success" icon="checkmark-circle" title={`Works with your ${defaultVehicle.make} ${defaultVehicle.model}`} message={`This charger has a ${charger.connectorType} connector, which fits your car.`} />
+          ) : (
+            <Callout
+              tone="warning"
+              icon="alert-circle"
+              title={`Needs an adapter for your ${defaultVehicle.make} ${defaultVehicle.model}`}
+              message={`Your car uses ${defaultVehicle.connectorType}; this charger has ${charger.connectorType}. Only book if you carry an adapter.`}
+            />
+          )
+        ) : (
+          <Callout tone="info" icon="car-sport-outline" title="Add your car to check it fits" message="We compare connectors so you never arrive at a charger you cannot use.">
+            <Button title="Add a vehicle" variant="ghost" size="sm" onPress={() => router.push('/(driver)/(tabs)/garage')} style={styles.inlineAction} />
+          </Callout>
         )}
 
-        {/* Technical Specs */}
-        <Text style={styles.sectionTitle}>CHARGER SPECIFICATIONS</Text>
-        <View style={styles.specsGrid}>
-          <View style={styles.specCard}>
-            <Ionicons name="flash-outline" size={20} color="#059669" />
-            <Text style={styles.specHeading}>CONNECTOR</Text>
-            <Text style={styles.specData}>{charger.connectorType}</Text>
+        {/* Key facts */}
+        <Stack gap="md">
+          <SectionHeader title="Key facts" />
+          <View style={styles.facts}>
+            <FactTile icon="flash-outline" label="Power" value={formatKw(charger.powerKw)} />
+            <FactTile icon="git-commit-outline" label="Connector" value={charger.connectorType} />
+            <FactTile icon="pricetag-outline" label="Price" value={`${formatPaisa(charger.ratePerKwhPaisa)} / kWh`} />
+            <FactTile icon="sunny-outline" label="Solar share" value={solar !== null ? `${solar}%` : 'Grid only'} tone="solar" />
           </View>
-          <View style={styles.specCard}>
-            <Ionicons name="speedometer-outline" size={20} color="#0284c7" />
-            <Text style={styles.specHeading}>MAX OUTPUT</Text>
-            <Text style={styles.specData}>{charger.powerKw} kW</Text>
-          </View>
-          <View style={styles.specCard}>
-            <Ionicons name="pricetag-outline" size={20} color="#d97706" />
-            <Text style={styles.specHeading}>TARIFF RATE</Text>
-            <Text style={styles.specData}>{formatPaisa(charger.ratePerKwhPaisa)}/kWh</Text>
-          </View>
-          <View style={styles.specCard}>
-            <Ionicons name="time-outline" size={20} color="#8b5cf6" />
-            <Text style={styles.specHeading}>OVERSTAY FEE</Text>
-            <Text style={styles.specData}>{formatPaisa(charger.unattendedFeePaisa)}/hr</Text>
-          </View>
-        </View>
+        </Stack>
 
-        {/* Availability Calendar / Schedule Preview */}
-        <Text style={styles.sectionTitle}>AVAILABILITY & SCHEDULE</Text>
-        <View style={styles.scheduleBox}>
-          <View style={styles.scheduleRow}>
-            <Ionicons name="calendar-outline" size={18} color={THEME.colors.primary} />
-            <View style={{ flex: 1 }}>
-              <Text style={styles.scheduleDays}>Monday – Sunday (7 Days)</Text>
-              <Text style={styles.scheduleHours}>07:00 AM – 11:00 PM PKT (Asia/Karachi)</Text>
-            </View>
-            <Badge variant="status-available" text="Open Today" />
-          </View>
-          <Text style={styles.bufferNote}>
-            • 15-minute cleaning and parking buffer automatically reserved between bookings.
-          </Text>
-        </View>
-
-        {/* Parking Info */}
-        <Text style={styles.sectionTitle}>PARKING & ACCESS INSTRUCTIONS</Text>
-        <View style={styles.instructionCard}>
-          <Ionicons name="information-circle-outline" size={20} color="#1e40af" />
-          <Text style={styles.instructionText}>{charger.parkingInfo}</Text>
-        </View>
-
-        {/* House Rules */}
-        <Text style={styles.sectionTitle}>HOUSE RULES & ETIQUETTE</Text>
-        <View style={styles.houseRulesCard}>
-          {houseRules.map((rule, idx) => (
-            <View key={idx} style={styles.ruleItem}>
-              <Ionicons name="shield-outline" size={14} color="#059669" />
-              <Text style={styles.ruleText}>{rule}</Text>
-            </View>
-          ))}
-        </View>
-
-        {/* About Charger */}
-        <Text style={styles.sectionTitle}>ABOUT THIS HOST CHARGER</Text>
-        <Text style={styles.descText}>{charger.description}</Text>
-
-        {/* Community Reviews List */}
-        <View style={styles.reviewsHeaderRow}>
-          <Text style={styles.sectionTitle}>COMMUNITY REVIEWS ({reviews.length})</Text>
-          <View style={styles.ratingBadge}>
-            <Ionicons name="star" size={12} color="#FFFFFF" />
-            <Text style={styles.ratingBadgeText}>{charger.rating}</Text>
-          </View>
-        </View>
-
-        <View style={styles.reviewsList}>
-          {reviews.map((rev) => (
-            <View key={rev.id} style={styles.reviewCard}>
-              <View style={styles.reviewHeader}>
-                <View>
-                  <Text style={styles.reviewAuthor}>{rev.authorName}</Text>
-                  <Text style={styles.reviewVehicle}>
-                    <Ionicons name="car-outline" size={11} color="#6b7280" /> {rev.vehicleModel}
-                  </Text>
-                </View>
-                <View style={styles.reviewMeta}>
-                  <View style={styles.reviewStars}>
-                    {Array.from({ length: 5 }).map((_, i) => (
-                      <Ionicons
-                        key={i}
-                        name="star"
-                        size={12}
-                        color={i < Math.floor(rev.rating) ? '#f59e0b' : '#d1d5db'}
-                      />
-                    ))}
-                  </View>
-                  <Text style={styles.reviewDate}>{formatReviewDate(rev.date)}</Text>
-                </View>
+        {/* Charge now */}
+        {charger.available ? (
+          <Card variant="filled">
+            <Row gap="md">
+              <View style={styles.nowIcon}>
+                <Icon name="flash" size="md" tone="primary" />
               </View>
-              <Text style={styles.reviewComment}>{rev.comment}</Text>
-            </View>
-          ))}
-        </View>
-      </ScrollView>
+              <Stack flex={1} gap="xxs">
+                <Text variant="label">Already parked here?</Text>
+                <Text variant="footnote" tone="secondary">
+                  Start a session now and pay only for the energy you use.
+                </Text>
+              </Stack>
+              <Button title="Start" variant="secondary" size="sm" loading={starting} onPress={handleInstantCharge} />
+            </Row>
+          </Card>
+        ) : null}
 
-      {/* Footer Actions */}
-      <View style={styles.footer}>
-        <TouchableOpacity
-          style={styles.bookBtn}
-          onPress={() => setBookingVisible(true)}
-          accessibilityRole="button"
-          accessibilityLabel="Schedule Booking"
-        >
-          <Ionicons name="calendar-outline" size={18} color="#059669" />
-          <Text style={styles.bookText}>Schedule Booking</Text>
-        </TouchableOpacity>
+        {/* Host */}
+        <Stack gap="md">
+          <SectionHeader title="Your host" />
+          <Card onPress={() => setHostVisible(true)} accessibilityLabel={`Hosted by ${charger.hostName}. View host profile`}>
+            <Row gap="md">
+              <Avatar name={charger.hostName} uri={charger.avatar} size={56} />
+              <Stack flex={1} gap="xs">
+                <Text variant="bodyStrong">{charger.hostName}</Text>
+                <Text variant="footnote" tone="secondary">
+                  Hosting since {new Date(charger.createdAt).getFullYear()}
+                  {hostListings > 1 ? ` · ${hostListings} chargers` : ''}
+                </Text>
+                <HostTrustBadges verified={charger.isVerified} instantBook={charger.instantBook} />
+              </Stack>
+              <Icon name="chevron-forward" size="md" tone="tertiary" />
+            </Row>
+          </Card>
+        </Stack>
 
-        {charger.available && (
-          <TouchableOpacity
-            style={styles.instantBtn}
-            onPress={handleInstantCharge}
-            accessibilityRole="button"
-            accessibilityLabel="Instant Charge Now"
-          >
-            <Ionicons name="flash" size={18} color="#ffffff" />
-            <Text style={styles.instantText}>Charge Now</Text>
-          </TouchableOpacity>
-        )}
-      </View>
-
-      {/* Booking Scheduling Modal */}
-      <BookingModal
-        charger={charger}
-        vehicles={vehicles}
-        visible={bookingVisible}
-        onClose={() => setBookingVisible(false)}
-        onConfirmBooking={handleConfirmBooking}
-      />
-
-      {/* Report Charger Modal */}
-      <Modal visible={reportModalVisible} animationType="fade" transparent>
-        <View style={styles.modalBackdrop}>
-          <View style={styles.reportModalCard}>
-            <View style={styles.reportModalHeader}>
-              <Text style={styles.reportModalTitle}>Report Station</Text>
-              <TouchableOpacity onPress={() => setReportModalVisible(false)}>
-                <Ionicons name="close" size={22} color="#6b7280" />
-              </TouchableOpacity>
-            </View>
-            <Text style={styles.reportModalSub}>
-              Help us maintain Pakistan's most reliable community EV network.
-            </Text>
-
-            <View style={styles.reportOptionsList}>
-              {[
-                'Incorrect address or map pin',
-                'Faulty connector / no power delivery',
-                'Host unresponsive / blocked access',
-                'Tariff mismatch or cash dispute',
-                'Safety or electrical hazard',
-              ].map((reason) => (
-                <TouchableOpacity
-                  key={reason}
-                  style={[
-                    styles.reportOptionBtn,
-                    selectedReportReason === reason && styles.reportOptionBtnActive,
-                  ]}
-                  onPress={() => setSelectedReportReason(reason)}
-                >
-                  <Ionicons
-                    name={selectedReportReason === reason ? 'radio-button-on' : 'radio-button-off'}
-                    size={16}
-                    color={selectedReportReason === reason ? THEME.colors.primary : '#9ca3af'}
-                  />
-                  <Text
-                    style={[
-                      styles.reportOptionText,
-                      selectedReportReason === reason && styles.reportOptionTextActive,
-                    ]}
-                  >
-                    {reason}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-
-            <View style={styles.reportActionsRow}>
-              <TouchableOpacity
-                style={styles.cancelReportBtn}
-                onPress={() => setReportModalVisible(false)}
-              >
-                <Text style={styles.cancelReportText}>Cancel</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.submitReportBtn}
-                onPress={handleReportSubmit}
-              >
-                <Text style={styles.submitReportText}>Submit Report</Text>
-              </TouchableOpacity>
-            </View>
+        {/* Location */}
+        <Stack gap="md">
+          <SectionHeader title="Location" />
+          <View style={styles.miniMap}>
+            <InteractiveMap
+              interactive={false}
+              approximateArea={{ center: approx, radiusKm: 0.45 }}
+              initialCamera={(_size, i) => centerCamera(approx, 0.011, i)}
+              accessibilityLabel={`Approximate location in ${area}`}
+            />
           </View>
-        </View>
-      </Modal>
-    </SafeAreaView>
+          <Row gap="sm">
+            <Icon name="location-outline" size="md" tone="secondary" />
+            <Text variant="body" style={styles.flex1}>
+              {area}
+            </Text>
+            <Text variant="subhead" tone="secondary" tabular>
+              {formatKm(charger.distanceKm)} away
+            </Text>
+          </Row>
+          <Callout
+            icon="lock-closed-outline"
+            title="Exact address after approval"
+            message={`${charger.hostName} shares the house number, gate code and directions ${charger.instantBook ? 'as soon as you book' : 'once your booking is approved'}.`}
+          />
+        </Stack>
+
+        {/* Access and amenities */}
+        <Stack gap="md">
+          <SectionHeader title="Access and amenities" />
+          <Stack gap="lg">
+            <Row gap="md" align="flex-start">
+              <Icon name="car-outline" size="md" tone="secondary" />
+              <Text variant="callout" style={styles.flex1}>
+                {charger.parkingInfo}
+              </Text>
+            </Row>
+            {charger.bufferMinutes ? (
+              <Row gap="md" align="flex-start">
+                <Icon name="time-outline" size="md" tone="secondary" />
+                <Text variant="callout" style={styles.flex1}>
+                  {charger.bufferMinutes} minutes are kept free between bookings, so you are never rushed.
+                </Text>
+              </Row>
+            ) : null}
+            {charger.isSmartOcpp ? (
+              <Row gap="md" align="flex-start">
+                <Icon name="pulse-outline" size="md" tone="secondary" />
+                <Text variant="callout" style={styles.flex1}>
+                  Smart charger: you see live power and energy readings in the app.
+                </Text>
+              </Row>
+            ) : null}
+            {solar !== null ? (
+              <Row gap="md" align="flex-start">
+                <Icon name="sunny-outline" size="md" tone="solar" />
+                <Text variant="callout" style={styles.flex1}>
+                  About {solar}% of the energy comes from rooftop solar{charger.powerGrid ? ` (${charger.powerGrid})` : ''}.
+                </Text>
+              </Row>
+            ) : null}
+            {charger.amenities && charger.amenities.length > 0 ? (
+              <Row gap="xs" wrap>
+                {charger.amenities.map((a) => (
+                  <Badge key={a} label={AMENITY[a]?.label ?? a} icon={AMENITY[a]?.icon} size="md" />
+                ))}
+              </Row>
+            ) : null}
+          </Stack>
+        </Stack>
+
+        {/* House rules */}
+        <Stack gap="md">
+          <SectionHeader title="House rules" />
+          <Stack gap="md">
+            {houseRules.map((rule) => (
+              <Row key={rule} gap="md" align="flex-start">
+                <Icon name="checkmark-circle-outline" size="md" tone="success" />
+                <Text variant="callout" style={styles.flex1}>
+                  {rule}
+                </Text>
+              </Row>
+            ))}
+          </Stack>
+        </Stack>
+
+        {/* Pricing */}
+        <Stack gap="md">
+          <SectionHeader title="What you pay" />
+          <Card>
+            <Stack gap="md">
+              <Row justify="space-between">
+                <Text variant="callout" tone="secondary">
+                  Energy
+                </Text>
+                <Text variant="label" tabular>
+                  {formatPaisa(charger.ratePerKwhPaisa)} per kWh
+                </Text>
+              </Row>
+              <Row justify="space-between">
+                <Text variant="callout" tone="secondary">
+                  Platform fee
+                </Text>
+                <Text variant="label" tabular>
+                  {commissionPercent}% of energy
+                </Text>
+              </Row>
+              <Row justify="space-between">
+                <Text variant="callout" tone="secondary">
+                  Idle fee after your slot
+                </Text>
+                <Text variant="label" tabular>
+                  {formatPaisa(charger.unattendedFeePaisa)} per hour
+                </Text>
+              </Row>
+              <Divider />
+              <Text variant="footnote" tone="secondary">
+                Example: {exampleKwh} kWh costs {formatPaisa(exampleTotal)} in total. You see the full breakdown before you pay.
+              </Text>
+            </Stack>
+          </Card>
+        </Stack>
+
+        {/* About */}
+        <Stack gap="md">
+          <SectionHeader title="About this charger" />
+          <Text variant="body" tone="secondary">
+            {charger.description}
+          </Text>
+        </Stack>
+
+        {/* Reviews */}
+        <Stack gap="lg">
+          <SectionHeader title="Reviews" />
+          <Row gap="md">
+            <Text variant="display" tabular>
+              {charger.rating.toFixed(1)}
+            </Text>
+            <Stack gap="xxs">
+              <Row gap="xxs">
+                {[1, 2, 3, 4, 5].map((n) => (
+                  <Icon key={n} name={n <= Math.round(charger.rating) ? 'star' : 'star-outline'} size="sm" color={t.colors.solar} />
+                ))}
+              </Row>
+              <Text variant="footnote" tone="secondary">
+                {charger.reviewCount} reviews from drivers
+              </Text>
+            </Stack>
+          </Row>
+          <Stack gap="xl">
+            {reviews.map((r, i) => (
+              <React.Fragment key={r.id}>
+                {i > 0 ? <Divider /> : null}
+                <ReviewItem review={r} hostName={charger.hostName} />
+              </React.Fragment>
+            ))}
+          </Stack>
+        </Stack>
+
+        <Button title="Report this listing" icon="flag-outline" variant="ghost" onPress={() => setReportVisible(true)} style={styles.report} />
+      </Stack>
+
+      <BookingModal charger={charger} vehicles={vehicles} visible={bookingVisible} onClose={() => setBookingVisible(false)} onConfirmBooking={handleConfirmBooking} />
+      <HostDetailModal
+        charger={charger}
+        hostChargerCount={hostListings}
+        visible={hostVisible}
+        onClose={() => setHostVisible(false)}
+        onBook={() => {
+          setHostVisible(false);
+          setBookingVisible(true);
+        }}
+      />
+      <ReportSheet
+        visible={reportVisible}
+        onClose={() => setReportVisible(false)}
+        submitting={createDispute.isPending}
+        onSubmit={async (r, details) => {
+          try {
+            await createDispute.mutateAsync({
+              chargerId: charger.id,
+              reason: r.reason,
+              description: details ? `${r.label}. ${details}` : r.label,
+              photos: [],
+              contactPhone: user?.phone ?? '',
+            });
+            setReportVisible(false);
+            toast({ message: 'Thanks for the report. Our team will check this listing within 2 hours.', tone: 'success' });
+          } catch (err: unknown) {
+            toast({ message: err instanceof Error ? err.message : 'Could not send the report. Try again.', tone: 'danger' });
+          }
+        }}
+      />
+    </Screen>
   );
 }
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: THEME.colors.background,
-  },
-  center: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  loadingText: {
-    marginTop: 10,
-    fontSize: 14,
-    color: THEME.colors.textSecondary,
-  },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: THEME.colors.border,
-    backgroundColor: THEME.colors.surface,
-  },
-  backBtn: {
-    padding: 6,
-    minHeight: 44,
-    minWidth: 44,
-    justifyContent: 'center',
-  },
-  headerTitle: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: THEME.colors.textPrimary,
-    flex: 1,
-    textAlign: 'center',
-  },
-  reportHeaderBtn: {
-    padding: 6,
-    minHeight: 44,
-    minWidth: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  content: {
-    flex: 1,
-  },
-  scrollContent: {
-    paddingBottom: 24,
-  },
-  carouselContainer: {
-    position: 'relative',
-    height: 220,
-    backgroundColor: '#E2E8F0',
-  },
-  carouselImage: {
-    height: 220,
-  },
-  photoCountBadge: {
-    position: 'absolute',
-    bottom: 12,
-    right: 16,
-    backgroundColor: 'rgba(0, 0, 0, 0.65)',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: THEME.radii.full,
-  },
-  photoCountText: {
-    color: '#FFFFFF',
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  hostRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
-    paddingHorizontal: 16,
-    paddingTop: 16,
-  },
-  avatar: {
-    width: 54,
-    height: 54,
-    borderRadius: 27,
-  },
-  hostInfo: {
-    flex: 1,
-  },
-  nameRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  chargerTitle: {
-    fontSize: 17,
-    fontWeight: '800',
-    color: THEME.colors.textPrimary,
-  },
-  hostSub: {
-    fontSize: 13,
-    color: THEME.colors.textSecondary,
-    marginTop: 2,
-  },
-  ratingRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    marginTop: 4,
-  },
-  ratingText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: THEME.colors.textSecondary,
-  },
-  compatBanner: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 10,
-    marginHorizontal: 16,
-    marginTop: 14,
-    padding: 12,
-    borderRadius: THEME.radii.md,
-    borderWidth: 1,
-  },
-  compatBannerOk: {
-    backgroundColor: '#ECFDF5',
-    borderColor: '#A7F3D0',
-  },
-  compatBannerWarn: {
-    backgroundColor: '#FFFBEB',
-    borderColor: '#FDE68A',
-  },
-  compatTitle: {
-    fontSize: 13,
-    fontWeight: '800',
-  },
-  compatTitleOk: {
-    color: '#065F46',
-  },
-  compatTitleWarn: {
-    color: '#92400E',
-  },
-  compatSub: {
-    fontSize: 11,
-    color: '#4B5563',
-    marginTop: 2,
-    lineHeight: 16,
-  },
-  addressBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: THEME.colors.surfaceVariant,
-    borderRadius: THEME.radii.md,
-    padding: 12,
-    gap: 10,
-    marginHorizontal: 16,
-    marginTop: 12,
-  },
-  addressTextGroup: {
-    flex: 1,
-  },
-  addressVal: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: THEME.colors.textPrimary,
-  },
-  cityVal: {
-    fontSize: 11,
-    color: THEME.colors.textSecondary,
-    marginTop: 2,
-  },
-  privacyNotice: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    marginHorizontal: 16,
-    marginTop: 6,
-    backgroundColor: '#F1F5F9',
-    padding: 10,
-    borderRadius: THEME.radii.sm,
-  },
-  privacyText: {
-    flex: 1,
-    fontSize: 11,
-    color: '#475569',
-    lineHeight: 16,
-  },
-  solarModalBox: {
-    backgroundColor: THEME.colors.solarAmberBg,
-    borderWidth: 1,
-    borderColor: THEME.colors.solarAmberBorder,
-    borderRadius: THEME.radii.md,
-    padding: 12,
-    marginHorizontal: 16,
-    marginTop: 12,
-    gap: 4,
-  },
-  solarModalHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  solarModalTitle: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: THEME.colors.solarAmber,
-  },
-  solarModalSub: {
-    fontSize: 11,
-    color: '#78350F',
-    lineHeight: 16,
-  },
-  sectionTitle: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: THEME.colors.textMuted,
-    letterSpacing: 0.8,
-    marginHorizontal: 16,
-    marginTop: 18,
-    marginBottom: 8,
-  },
-  specsGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10,
-    paddingHorizontal: 16,
-  },
-  specCard: {
-    width: '48%',
-    backgroundColor: THEME.colors.surfaceVariant,
-    borderRadius: THEME.radii.md,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: THEME.colors.border,
-    alignItems: 'flex-start',
-    gap: 4,
-  },
-  specHeading: {
-    fontSize: 9,
-    fontWeight: '700',
-    color: THEME.colors.textMuted,
-    marginTop: 4,
-  },
-  specData: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: THEME.colors.textPrimary,
-  },
-  scheduleBox: {
-    backgroundColor: THEME.colors.surfaceVariant,
-    borderRadius: THEME.radii.md,
-    padding: 12,
-    marginHorizontal: 16,
-    borderWidth: 1,
-    borderColor: THEME.colors.border,
-    gap: 8,
-  },
-  scheduleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  scheduleDays: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: THEME.colors.textPrimary,
-  },
-  scheduleHours: {
-    fontSize: 11,
-    color: THEME.colors.textSecondary,
-    marginTop: 2,
-  },
-  bufferNote: {
-    fontSize: 11,
-    color: THEME.colors.textMuted,
-    fontStyle: 'italic',
-  },
-  instructionCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#EFF6FF',
-    borderRadius: THEME.radii.md,
-    padding: 12,
-    gap: 10,
-    marginHorizontal: 16,
-  },
-  instructionText: {
-    flex: 1,
-    fontSize: 12,
-    color: '#1E40AF',
-    lineHeight: 18,
-  },
-  houseRulesCard: {
-    backgroundColor: THEME.colors.surfaceVariant,
-    borderRadius: THEME.radii.md,
-    padding: 12,
-    marginHorizontal: 16,
-    borderWidth: 1,
-    borderColor: THEME.colors.border,
-    gap: 8,
-  },
-  ruleItem: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 8,
-  },
-  ruleText: {
-    flex: 1,
-    fontSize: 12,
-    color: THEME.colors.textPrimary,
-    lineHeight: 17,
-  },
-  descText: {
-    fontSize: 13,
-    color: THEME.colors.textSecondary,
-    lineHeight: 20,
-    marginHorizontal: 16,
-  },
-  reviewsHeaderRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginRight: 16,
-  },
-  ratingBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    backgroundColor: '#F59E0B',
-    paddingHorizontal: 7,
-    paddingVertical: 3,
-    borderRadius: THEME.radii.sm,
-    marginTop: 10,
-  },
-  ratingBadgeText: {
-    color: '#FFFFFF',
-    fontSize: 11,
-    fontWeight: '800',
-  },
-  reviewsList: {
-    paddingHorizontal: 16,
-    gap: 10,
-    marginTop: 6,
-  },
-  reviewCard: {
-    backgroundColor: THEME.colors.surface,
-    borderRadius: THEME.radii.md,
-    padding: 12,
-    borderWidth: 1,
-    borderColor: THEME.colors.border,
-  },
-  reviewHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    marginBottom: 6,
-  },
-  reviewAuthor: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: THEME.colors.textPrimary,
-  },
-  reviewVehicle: {
-    fontSize: 11,
-    color: THEME.colors.textMuted,
-    marginTop: 2,
-  },
-  reviewMeta: {
-    alignItems: 'flex-end',
-  },
-  reviewStars: {
-    flexDirection: 'row',
-    gap: 2,
-  },
-  reviewDate: {
-    fontSize: 10,
-    color: THEME.colors.textMuted,
-    marginTop: 3,
-  },
-  reviewComment: {
-    fontSize: 12,
-    color: THEME.colors.textSecondary,
-    lineHeight: 18,
-  },
-  footer: {
-    flexDirection: 'row',
-    gap: 10,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderTopWidth: 1,
-    borderTopColor: THEME.colors.border,
-    backgroundColor: THEME.colors.surface,
-  },
-  bookBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    backgroundColor: THEME.colors.primaryMint,
-    borderWidth: 1,
-    borderColor: THEME.colors.primary,
-    paddingVertical: 14,
-    borderRadius: THEME.radii.lg,
-    minHeight: 48,
-  },
-  bookText: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: THEME.colors.primaryDark,
-  },
-  instantBtn: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    backgroundColor: THEME.colors.primary,
-    paddingVertical: 14,
-    borderRadius: THEME.radii.lg,
-    minHeight: 48,
-    ...THEME.shadows.card,
-  },
-  instantText: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: '#ffffff',
-  },
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    justifyContent: 'center',
-    padding: 20,
-  },
-  reportModalCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: THEME.radii.xl,
-    padding: 20,
-  },
-  reportModalHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  reportModalTitle: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: THEME.colors.textPrimary,
-  },
-  reportModalSub: {
-    fontSize: 12,
-    color: THEME.colors.textSecondary,
-    marginTop: 4,
-    marginBottom: 16,
-  },
-  reportOptionsList: {
-    gap: 10,
-    marginBottom: 20,
-  },
-  reportOptionBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    borderRadius: THEME.radii.md,
-    borderWidth: 1,
-    borderColor: THEME.colors.border,
-  },
-  reportOptionBtnActive: {
-    borderColor: THEME.colors.primary,
-    backgroundColor: THEME.colors.primaryMint,
-  },
-  reportOptionText: {
-    fontSize: 13,
-    color: THEME.colors.textPrimary,
-  },
-  reportOptionTextActive: {
-    fontWeight: '700',
-    color: THEME.colors.primaryDark,
-  },
-  reportActionsRow: {
-    flexDirection: 'row',
-    gap: 12,
-  },
-  cancelReportBtn: {
-    flex: 1,
-    paddingVertical: 12,
-    alignItems: 'center',
-    borderRadius: THEME.radii.md,
-    borderWidth: 1,
-    borderColor: THEME.colors.border,
-    minHeight: 44,
-  },
-  cancelReportText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: THEME.colors.textSecondary,
-  },
-  submitReportBtn: {
-    flex: 1,
-    backgroundColor: THEME.colors.error,
-    paddingVertical: 12,
-    alignItems: 'center',
-    borderRadius: THEME.radii.md,
-    minHeight: 44,
-  },
-  submitReportText: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: '#FFFFFF',
-  },
-});
+const useStyles = makeStyles((t) => ({
+  hero: { marginTop: -t.space.sm },
+  footer: { paddingHorizontal: t.layout.screenPadding },
+  heroBar: { position: 'absolute', left: t.space.lg, right: t.space.lg, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  body: { paddingHorizontal: t.layout.screenPadding, paddingTop: t.space.xxl },
+  badges: { marginTop: t.space.xs },
+  facts: { flexDirection: 'row', flexWrap: 'wrap', gap: t.space.md },
+  nowIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: t.colors.primarySoft, alignItems: 'center', justifyContent: 'center' },
+  miniMap: { height: 168, borderRadius: t.radius.lg, overflow: 'hidden', borderWidth: 1, borderColor: t.colors.border },
+  flex1: { flex: 1 },
+  inlineAction: { alignSelf: 'flex-start', marginLeft: -t.space.md, marginTop: t.space.xs },
+  perUnit: { paddingBottom: 3 },
+  bookButton: { minWidth: 140 },
+  report: { alignSelf: 'center' },
+}));

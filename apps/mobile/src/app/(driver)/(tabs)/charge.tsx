@@ -1,82 +1,80 @@
 import React, { useState } from 'react';
-import { SafeAreaView, StyleSheet, Alert } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Header } from '@/components/Header';
 import { ChargingSessionScreen } from '@/screens/ChargingSessionScreen';
 import { ReceiptModal, ReceiptData } from '@/components/ReceiptModal';
 import { useActiveSession } from '@/hooks/useActiveSession';
-import { useAppStore } from '@/store/appStore';
-import { THEME } from '@/theme';
+import { useBookings, useUpdateBookingStatus } from '@/hooks/useBookings';
+import { useToast } from '@/ui';
+import { AppHaptics } from '@/utils/haptics';
 
 export default function DriverChargeRoute() {
   const router = useRouter();
-  const activeRole = useAppStore((state) => state.activeRole);
-  const toggleRole = useAppStore((state) => state.toggleRole);
+  const toast = useToast();
+  const { session, isLoading, stopSession, isStopping } = useActiveSession();
+  const { data: bookings = [] } = useBookings();
+  const updateStatus = useUpdateBookingStatus();
+  const [receipt, setReceipt] = useState<ReceiptData | null>(null);
 
-  const { session, stopSession } = useActiveSession();
-  const [receiptData, setReceiptData] = useState<ReceiptData | null>(null);
+  const nextBooking = bookings.find((b) => b.status === 'approved') ?? null;
 
-  const handleRoleToggle = () => {
-    toggleRole();
-    router.replace('/(host)/(tabs)/dashboard');
-  };
-
-  const handleStop = async () => {
-    if (session) {
-      const summary: ReceiptData = {
-        chargerName: session.chargerName,
-        hostName: session.hostName,
-        deliveredKwh: session.energyKwh || 18.5,
-        ratePerKwhPaisa: session.ratePerKwhPaisa || 6500,
-        totalCostPaisa: Math.round((session.energyKwh || 18.5) * (session.ratePerKwhPaisa || 6500)),
-        durationMinutes: 42,
-        bookingId: 'bk-101',
-      };
-      await stopSession(session.id);
-      setReceiptData(summary);
+  const handleStop = async (elapsedSeconds: number) => {
+    if (!session) return;
+    try {
+      const { session: done, invoicePaisa } = await stopSession(session.id);
+      if (done.bookingId) {
+        // The booking was marked active when charging started; close it now so it moves to Past.
+        await updateStatus.mutateAsync({ id: done.bookingId, status: 'completed' }).catch(() => undefined);
+      }
+      AppHaptics.success();
+      setReceipt({
+        chargerName: done.chargerName,
+        hostName: done.hostName,
+        deliveredKwh: +done.energyKwh.toFixed(2),
+        ratePerKwhPaisa: done.ratePerKwhPaisa,
+        totalCostPaisa: invoicePaisa || Math.round(done.energyKwh * done.ratePerKwhPaisa),
+        durationMinutes: Math.max(1, Math.round(elapsedSeconds / 60)),
+        bookingId: done.bookingId,
+        dateLabel: 'Today',
+      });
+    } catch (err: unknown) {
+      AppHaptics.error();
+      toast({ message: err instanceof Error ? err.message : 'Could not stop charging. Try again.', tone: 'danger' });
     }
   };
 
-  const handleCloseReceipt = () => {
-    setReceiptData(null);
-    router.push('/(driver)/(tabs)/bookings');
-  };
-
-  const handleLeaveReview = () => {
-    const bookingId = receiptData?.bookingId || 'bk-101';
-    setReceiptData(null);
-    router.push(`/booking/${bookingId}`);
-  };
-
-  const handleMessageHost = (hostName: string) => {
-    Alert.alert('Host Message', `Starting encrypted WhatsApp / in-app chat with ${hostName}...`);
-  };
+  const bookingId = session?.bookingId;
 
   return (
-    <SafeAreaView style={styles.container}>
-      <Header
-        role={activeRole}
-        onToggleRole={handleRoleToggle}
-        unreadCount={session ? 1 : 0}
-      />
+    <>
       <ChargingSessionScreen
         session={session}
+        isLoading={isLoading}
+        isStopping={isStopping}
         onStopSession={handleStop}
-        onMessageHost={handleMessageHost}
+        onMessageHost={bookingId ? () => router.push(`/chat/${bookingId}`) : undefined}
+        onOpenBooking={bookingId ? () => router.push(`/booking/${bookingId}`) : undefined}
+        onFindCharger={() => router.push('/(driver)/(tabs)/explore')}
+        nextBooking={nextBooking}
+        onOpenNextBooking={nextBooking ? () => router.push(`/booking/${nextBooking.id}`) : undefined}
       />
       <ReceiptModal
-        visible={!!receiptData}
-        data={receiptData}
-        onClose={handleCloseReceipt}
-        onLeaveReview={handleLeaveReview}
+        visible={!!receipt}
+        data={receipt}
+        onClose={() => {
+          setReceipt(null);
+          router.push('/(driver)/(tabs)/bookings');
+        }}
+        closeLabel="Done"
+        onLeaveReview={
+          receipt?.bookingId
+            ? () => {
+                const id = receipt.bookingId;
+                setReceipt(null);
+                router.push(`/booking/${id}`);
+              }
+            : undefined
+        }
       />
-    </SafeAreaView>
+    </>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: THEME.colors.background,
-  },
-});

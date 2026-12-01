@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { ChargerConnectorType } from '@/types';
 
 /**
  * Charge.pk Multi-Step Listing Wizard Zod Validation Schemas

@@ -1,6 +1,5 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import * as Location from 'expo-location';
-import { Alert } from 'react-native';
 
 export interface UserLocationState {
   coords: { latitude: number; longitude: number } | null;

@@ -1,111 +1,96 @@
-import React, { useState } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  Modal,
-  TouchableOpacity,
-  ScrollView,
-  Switch,
-  Alert,
-} from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import React, { useMemo, useState } from 'react';
+import { Pressable, View } from 'react-native';
 import { HostCharger, EVVehicle, Booking, PaymentMethod, formatPaisa } from '@/types';
-import { THEME } from '@/theme';
 import { ENV } from '@/config/env';
-import { Badge } from './ui';
+import { Button, Divider, Icon, Row, SegmentedControl, Select, Sheet, Stack, Stepper, Switch, Text, makeStyles, useTheme, useToast } from '@/ui';
+import { Callout } from '@/features/explore/DetailParts';
+import { PAYMENT_OPTIONS, formatKw, isCompatible } from '@/features/explore/chargerUtils';
 
 interface BookingModalProps {
   charger: HostCharger | null;
   vehicles: EVVehicle[];
   visible: boolean;
   onClose: () => void;
-  onConfirmBooking: (booking: Booking) => void;
+  onConfirmBooking: (booking: Booking) => void | Promise<void>;
 }
 
-export const BookingModal: React.FC<BookingModalProps> = ({
-  charger,
-  vehicles,
-  visible,
-  onClose,
-  onConfirmBooking,
-}) => {
-  if (!charger) return null;
+type DayChoice = 'Today' | 'Tomorrow' | 'Day After';
 
+const SLOTS = ['08:00', '10:00', '12:00', '14:00', '16:00', '18:00', '20:00', '22:00'];
+
+function to12h(hhmm: string): string {
+  const h = parseInt(hhmm.split(':')[0]!, 10);
+  const suffix = h >= 12 ? 'PM' : 'AM';
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${h12.toString().padStart(2, '0')}:00 ${suffix}`;
+}
+
+function karachiHour(): number {
+  try {
+    return parseInt(new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Karachi', hour: 'numeric', hour12: false }).format(new Date()), 10) % 24;
+  } catch {
+    return (new Date().getUTCHours() + 5) % 24;
+  }
+}
+
+function dayAfterLabel(): string {
+  try {
+    return new Intl.DateTimeFormat('en-PK', { timeZone: 'Asia/Karachi', weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(Date.now() + 2 * 86400000));
+  } catch {
+    return 'Day after';
+  }
+}
+
+/** Booking sheet: vehicle, date, time, duration, a full price breakdown and the payment method. */
+export const BookingModal: React.FC<BookingModalProps> = ({ charger, vehicles, visible, onClose, onConfirmBooking }) => {
+  const t = useTheme();
+  const styles = useStyles();
+  const toast = useToast();
   const defaultVehicle = vehicles.find((v) => v.isDefault) || vehicles[0];
-  const [selectedVehicle, setSelectedVehicle] = useState<EVVehicle>(defaultVehicle);
-  const [selectedDate, setSelectedDate] = useState<'Today' | 'Tomorrow' | 'Day After'>('Today');
+  const [vehicleId, setVehicleId] = useState<string | null>(null);
+  const [selectedDate, setSelectedDate] = useState<DayChoice>('Today');
   const [selectedTime, setSelectedTime] = useState<string>('18:00');
   const [durationHours, setDurationHours] = useState<number>(2);
   const [isRecurring, setIsRecurring] = useState<boolean>(false);
-  const [selectedPayment, setSelectedPayment] = useState<PaymentMethod>('raast');
-  const [showRaastQrModal, setShowRaastQrModal] = useState<boolean>(false);
+  const [payment, setPayment] = useState<PaymentMethod | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const dayLabel = useMemo(() => dayAfterLabel(), []);
 
-  // Time slot generator with Asia/Karachi time & buffer awareness
-  const getAvailableSlots = () => {
-    const slots = [
-      { time: '08:00', label: '08:00 AM' },
-      { time: '10:00', label: '10:00 AM' },
-      { time: '12:00', label: '12:00 PM' },
-      { time: '14:00', label: '02:00 PM' },
-      { time: '16:00', label: '04:00 PM' },
-      { time: '18:00', label: '06:00 PM' },
-      { time: '20:00', label: '08:00 PM' },
-      { time: '22:00', label: '10:00 PM' },
-    ];
+  if (!charger) return null;
 
-    // Current hour in Asia/Karachi
-    let currentHourKpt = 0;
-    try {
-      const formatter = new Intl.DateTimeFormat('en-US', {
-        timeZone: 'Asia/Karachi',
-        hour: 'numeric',
-        hour12: false,
-      });
-      currentHourKpt = parseInt(formatter.format(new Date()), 10);
-    } catch {
-      currentHourKpt = (new Date().getUTCHours() + 5) % 24;
-    }
+  const selectedVehicle = vehicles.find((v) => v.id === vehicleId) ?? defaultVehicle;
+  const accepted = PAYMENT_OPTIONS.filter((p) => (charger.acceptedPayments?.length ? charger.acceptedPayments.includes(p.id) : true));
+  const selectedPayment: PaymentMethod = payment && accepted.some((p) => p.id === payment) ? payment : accepted.find((p) => p.id === 'raast')?.id ?? accepted[0]?.id ?? 'raast';
 
-    return slots.map((s) => {
-      const slotHour = parseInt(s.time.split(':')[0], 10);
-      const isPast = selectedDate === 'Today' && slotHour <= currentHourKpt;
-      // Mock overlap: 14:00 is occupied by another booking
-      const isBooked = s.time === '14:00';
-      return {
-        ...s,
-        disabled: isPast || isBooked,
-        reason: isPast ? 'Past slot' : isBooked ? 'Booked' : undefined,
-      };
-    });
-  };
+  // Slots: no past hours today (Asia/Karachi). 14:00 is taken by another booking in the demo data.
+  const nowHour = karachiHour();
+  const slots = SLOTS.map((time) => {
+    const hour = parseInt(time.split(':')[0]!, 10);
+    const isPast = selectedDate === 'Today' && hour <= nowHour;
+    const isBooked = time === '14:00';
+    return { time, label: to12h(time), disabled: isPast || isBooked, reason: isPast ? 'Past' : isBooked ? 'Booked' : undefined };
+  });
+  const firstOpen = slots.find((s) => !s.disabled)?.time;
+  const effectiveTime = slots.some((s) => s.time === selectedTime && !s.disabled) ? selectedTime : firstOpen;
 
-  const slots = getAvailableSlots();
-
-  // Ensure selectedTime does not remain stuck on a disabled slot
-  const effectiveTime = slots.find((s) => s.time === selectedTime && !s.disabled)
-    ? selectedTime
-    : slots.find((s) => !s.disabled)?.time || '08:00';
-
-  // Energy Calculation: duration * powerKw * 0.85 efficiency, capped at vehicle battery
+  // Energy: duration x power x 85% efficiency, capped at the battery size.
   const vehicleBattery = selectedVehicle?.batteryKwh || 60;
   const theoreticalEnergy = +(durationHours * charger.powerKw * 0.85).toFixed(1);
   const estimatedKwh = Math.min(vehicleBattery, theoreticalEnergy);
 
-  // Integer Paisa Price Calculation with centralized commission
+  // Integer paisa throughout.
   const commissionPercent = Math.round(ENV.COMMISSION_RATE * 100);
   const chargerFeePaisa = Math.round(estimatedKwh * charger.ratePerKwhPaisa);
   const platformFeePaisa = Math.round(chargerFeePaisa * ENV.COMMISSION_RATE);
   const totalCostPaisa = chargerFeePaisa + platformFeePaisa;
 
-  const handleConfirm = () => {
-    const startH = parseInt(effectiveTime.split(':')[0], 10);
-    const endH = (startH + durationHours) % 24;
-    const endTime = `${endH.toString().padStart(2, '0')}:00`;
+  const compatible = isCompatible(charger, selectedVehicle);
+  const isInstant = !!charger.instantBook;
+  const endTime = effectiveTime ? `${((parseInt(effectiveTime.split(':')[0]!, 10) + durationHours) % 24).toString().padStart(2, '0')}:00` : null;
 
-    const isInstant = !!charger.instantBook;
+  const handleConfirm = async () => {
+    if (!effectiveTime || !endTime || submitting) return;
     const generatedGateCode = `PK-${Math.floor(1000 + Math.random() * 9000)}`;
-
     const newBooking: Booking = {
       id: `bk-${Date.now()}`,
       chargerId: charger.id,
@@ -118,11 +103,9 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       accessInstructions: isInstant ? charger.parkingInfo : undefined,
       driverId: selectedVehicle?.userId || 'usr-901',
       vehicleId: selectedVehicle?.id || 'veh-default',
-      vehicleName: selectedVehicle
-        ? `${selectedVehicle.make} ${selectedVehicle.model} (${selectedVehicle.plateNumber})`
-        : 'EV Vehicle',
+      vehicleName: selectedVehicle ? `${selectedVehicle.make} ${selectedVehicle.model} (${selectedVehicle.plateNumber})` : 'EV Vehicle',
       date: selectedDate,
-      startTime: selectedTime,
+      startTime: effectiveTime,
       endTime,
       durationHours,
       estimatedKwh,
@@ -138,654 +121,254 @@ export const BookingModal: React.FC<BookingModalProps> = ({
       updatedAt: new Date().toISOString(),
     };
 
-    onConfirmBooking(newBooking);
-    onClose();
-
-    if (isInstant) {
-      Alert.alert(
-        'Instant Booking Confirmed!',
-        `Your charging slot at ${charger.name} is confirmed! Gate PIN #${generatedGateCode} and exact directions are now unlocked.`
+    setSubmitting(true);
+    try {
+      await onConfirmBooking(newBooking);
+      onClose();
+      toast(
+        isInstant
+          ? { message: `Booked. Gate code ${generatedGateCode} and directions are in your booking.`, tone: 'success', duration: 5000 }
+          : { message: `Request sent to ${charger.hostName}. The exact address unlocks once they approve.`, tone: 'success', duration: 5000 }
       );
-    } else {
-      Alert.alert(
-        'Booking Request Submitted!',
-        `Your request has been routed to ${charger.hostName}. Once approved, the exact house number, gate passcode, and navigation route will be unlocked.`
-      );
+    } catch (err: unknown) {
+      toast({ message: err instanceof Error ? err.message : 'Could not book this slot. Try again.', tone: 'danger' });
+    } finally {
+      setSubmitting(false);
     }
   };
 
+  const footer = (
+    <Stack gap="sm">
+      <Row justify="space-between">
+        <Text variant="subhead" tone="secondary">
+          {isInstant ? 'Confirmed straight away' : `${charger.hostName} approves requests`}
+        </Text>
+        <Text variant="bodyStrong" tabular>
+          {formatPaisa(totalCostPaisa)}
+        </Text>
+      </Row>
+      <Button
+        title={isInstant ? 'Pay and book' : 'Request booking'}
+        accessibilityLabel={isInstant ? `Pay ${formatPaisa(totalCostPaisa)} and book` : `Request booking, total ${formatPaisa(totalCostPaisa)}`}
+        icon="shield-checkmark-outline"
+        size="lg"
+        fullWidth
+        loading={submitting}
+        disabled={!effectiveTime}
+        onPress={handleConfirm}
+      />
+    </Stack>
+  );
+
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <View style={styles.overlay}>
-        <View style={styles.sheet}>
-          {/* Header */}
-          <View style={styles.header}>
-            <View>
-              <Text style={styles.sheetTitle}>Schedule EV Charging</Text>
-              <Text style={styles.sheetSub}>Direct booking reservation via Raast</Text>
-            </View>
-            <TouchableOpacity onPress={onClose} style={styles.closeBtn} accessibilityRole="button">
-              <Ionicons name="close" size={24} color="#6b7280" />
-            </TouchableOpacity>
-          </View>
+    <Sheet visible={visible} onClose={onClose} title="Book a charging slot" subtitle={`${charger.name} · ${formatKw(charger.powerKw)} ${charger.connectorType}`} footer={footer}>
+      {/* Vehicle */}
+      {vehicles.length > 0 ? (
+        <Stack gap="sm">
+          <Select
+            label="Vehicle"
+            value={selectedVehicle?.id ?? null}
+            onChange={setVehicleId}
+            options={vehicles.map((v) => ({
+              label: `${v.make} ${v.model}`,
+              value: v.id,
+              description: `${v.plateNumber} · ${v.connectorType}${isCompatible(charger, v) ? '' : ' · needs an adapter'}`,
+              icon: 'car-sport-outline' as const,
+            }))}
+          />
+          {!compatible && selectedVehicle ? (
+            <Callout
+              tone="warning"
+              icon="alert-circle"
+              title="This connector does not fit your car"
+              message={`Your ${selectedVehicle.make} ${selectedVehicle.model} uses ${selectedVehicle.connectorType}; this charger has ${charger.connectorType}. Only book if you carry an adapter.`}
+            />
+          ) : null}
+        </Stack>
+      ) : (
+        <Callout tone="info" icon="car-sport-outline" title="No vehicle saved" message="Estimates assume a 60 kWh battery. Add your car in Garage for an exact estimate." />
+      )}
 
-          <ScrollView style={styles.body} contentContainerStyle={styles.scrollContent}>
-            {/* Charger Info Pill */}
-            <View style={styles.chargerPill}>
-              <Ionicons name="flash" size={18} color="#059669" />
-              <View style={styles.chargerTextGroup}>
-                <Text style={styles.pillTitle}>{charger.name}</Text>
-                <Text style={styles.pillSub}>
-                  {charger.powerKw}kW {charger.connectorType} · {formatPaisa(charger.ratePerKwhPaisa)}/kWh
-                </Text>
-              </View>
-              {charger.isSolarNetMetered && (
-                <Badge variant="solar" solarPercentage={charger.solarPercentage || 85} />
-              )}
-            </View>
+      {/* Date */}
+      <Stack gap="sm">
+        <Text variant="label">Date</Text>
+        <SegmentedControl<DayChoice>
+          accessibilityLabel="Date"
+          value={selectedDate}
+          onChange={setSelectedDate}
+          options={[
+            { label: 'Today', value: 'Today' },
+            { label: 'Tomorrow', value: 'Tomorrow' },
+            { label: dayLabel, value: 'Day After' },
+          ]}
+        />
+      </Stack>
 
-            {/* Select Vehicle */}
-            <Text style={styles.sectionHeading}>SELECT VEHICLE</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.vehicleRow}>
-              {vehicles.map((v) => (
-                <TouchableOpacity
-                  key={v.id}
-                  style={[styles.vehicleChip, selectedVehicle?.id === v.id && styles.activeVehicleChip]}
-                  onPress={() => setSelectedVehicle(v)}
-                >
-                  <Ionicons
-                    name="car-sport"
-                    size={16}
-                    color={selectedVehicle?.id === v.id ? '#059669' : '#6b7280'}
-                  />
-                  <View>
-                    <Text style={[styles.vehicleText, selectedVehicle?.id === v.id && styles.activeVehicleText]}>
-                      {v.make} {v.model}
-                    </Text>
-                    <Text style={styles.vehiclePlate}>{v.plateNumber}</Text>
-                  </View>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
-
-            {/* Select Date */}
-            <Text style={styles.sectionHeading}>DATE</Text>
-            <View style={styles.dateRow}>
-              {(['Today', 'Tomorrow', 'Day After'] as const).map((d) => (
-                <TouchableOpacity
-                  key={d}
-                  style={[styles.dateChip, selectedDate === d && styles.activeDateChip]}
-                  onPress={() => setSelectedDate(d)}
-                >
-                  <Text style={[styles.dateText, selectedDate === d && styles.activeDateText]}>
-                    {d}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-
-            {/* Select Slot with no-past and buffer rules */}
-            <Text style={styles.sectionHeading}>SELECT TIME SLOT (PKT)</Text>
-            <View style={styles.slotsGrid}>
-              {slots.map((s) => (
-                <TouchableOpacity
+      {/* Time */}
+      <Stack gap="sm">
+        <Row justify="space-between">
+          <Text variant="label">Start time</Text>
+          <Text variant="caption" tone="tertiary">
+            Pakistan time
+          </Text>
+        </Row>
+        {firstOpen ? (
+          <View style={styles.slots} accessibilityRole="radiogroup" accessibilityLabel="Start time">
+            {slots.map((s) => {
+              const on = s.time === effectiveTime;
+              return (
+                <Pressable
                   key={s.time}
                   disabled={s.disabled}
-                  style={[
-                    styles.slotChip,
-                    selectedTime === s.time && styles.activeSlotChip,
-                    s.disabled && styles.disabledSlotChip,
-                  ]}
                   onPress={() => setSelectedTime(s.time)}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: on, disabled: s.disabled }}
+                  accessibilityLabel={`${s.label}${s.reason ? `, ${s.reason.toLowerCase()}` : ''}`}
+                  style={({ pressed }) => [styles.slot, on && styles.slotOn, s.disabled && styles.slotOff, pressed && !on && { backgroundColor: t.colors.pressed }]}
                 >
-                  <Text
-                    style={[
-                      styles.slotText,
-                      selectedTime === s.time && styles.activeSlotText,
-                      s.disabled && styles.disabledSlotText,
-                    ]}
-                  >
+                  <Text variant="subhead" weight={on ? 'semibold' : 'medium'} tabular style={{ color: on ? t.colors.textOnPrimary : s.disabled ? t.colors.textTertiary : t.colors.text }}>
                     {s.label}
                   </Text>
-                  {s.reason && <Text style={styles.slotReason}>{s.reason}</Text>}
-                </TouchableOpacity>
-              ))}
-            </View>
+                  {s.reason ? (
+                    <Text variant="caption" tone="tertiary">
+                      {s.reason}
+                    </Text>
+                  ) : null}
+                </Pressable>
+              );
+            })}
+          </View>
+        ) : (
+          <Callout icon="moon-outline" title="No slots left today" message="Pick tomorrow or another day." />
+        )}
+      </Stack>
 
-            {/* Duration Selector */}
-            <Text style={styles.sectionHeading}>CHARGING DURATION</Text>
-            <View style={styles.durationRow}>
-              {[1, 2, 3, 4].map((hrs) => (
-                <TouchableOpacity
-                  key={hrs}
-                  style={[styles.durationChip, durationHours === hrs && styles.activeDurationChip]}
-                  onPress={() => setDurationHours(hrs)}
-                >
-                  <Text
-                    style={[styles.durationText, durationHours === hrs && styles.activeDurationText]}
-                  >
-                    {hrs} {hrs === 1 ? 'hr' : 'hrs'}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
+      {/* Duration */}
+      <Stack gap="xs">
+        <Stepper label="Duration" value={durationHours} onChange={setDurationHours} min={1} max={4} format={(v) => `${v} ${v === 1 ? 'hour' : 'hours'}`} />
+        {effectiveTime && endTime ? (
+          <Text variant="footnote" tone="secondary">
+            {to12h(effectiveTime)} to {to12h(endTime)}
+          </Text>
+        ) : null}
+      </Stack>
 
-            {/* Recurring Toggle */}
-            <View style={styles.recurringToggle}>
-              <View style={styles.recurringInfo}>
-                <Text style={styles.recTitle}>Repeat Weekly (Regular Slot)</Text>
-                <Text style={styles.recSub}>Automatically book this slot every week</Text>
-              </View>
-              <Switch
-                value={isRecurring}
-                onValueChange={setIsRecurring}
-                trackColor={{ false: '#d1d5db', true: '#a7f3d0' }}
-                thumbColor={isRecurring ? '#059669' : '#9ca3af'}
-              />
-            </View>
+      <Row gap="md">
+        <Stack flex={1} gap="xxs">
+          <Text variant="body" weight="medium">
+            Repeat every week
+          </Text>
+          <Text variant="footnote" tone="secondary">
+            Keep this slot as your regular charging time
+          </Text>
+        </Stack>
+        <Switch value={isRecurring} onValueChange={setIsRecurring} accessibilityLabel="Repeat every week" />
+      </Row>
 
-            {/* Select Payment Method */}
-            <Text style={styles.sectionHeading}>PAYMENT METHOD</Text>
-            <View style={styles.paymentMethodRow}>
-              {[
-                { id: 'raast' as PaymentMethod, label: 'Raast Pay', icon: 'qr-code' },
-                { id: 'jazzcash' as PaymentMethod, label: 'JazzCash', icon: 'wallet-outline' },
-                { id: 'easypaisa' as PaymentMethod, label: 'Easypaisa', icon: 'phone-portrait-outline' },
-                { id: 'card' as PaymentMethod, label: 'Debit/Credit', icon: 'card-outline' },
-              ].map((pm) => (
-                <TouchableOpacity
-                  key={pm.id}
-                  style={[
-                    styles.paymentMethodChip,
-                    selectedPayment === pm.id && styles.activePaymentChip,
-                  ]}
-                  onPress={() => {
-                    setSelectedPayment(pm.id);
-                    if (pm.id === 'raast') {
-                      setShowRaastQrModal(true);
-                    }
-                  }}
-                >
-                  <Ionicons
-                    name={pm.icon as any}
-                    size={16}
-                    color={selectedPayment === pm.id ? '#059669' : '#6b7280'}
-                  />
-                  <Text
-                    style={[
-                      styles.paymentMethodText,
-                      selectedPayment === pm.id && styles.activePaymentText,
-                    ]}
-                  >
-                    {pm.label}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-
-            {/* Transparent Paisa Price Breakdown */}
-            <View style={styles.summaryBox}>
-              <Text style={styles.summaryHeader}>TRANSPARENT PRICE BREAKDOWN</Text>
-              <View style={styles.summaryRow}>
-                <Text style={styles.sumLabel}>
-                  Estimated Energy ({estimatedKwh} kWh @ {formatPaisa(charger.ratePerKwhPaisa)})
-                </Text>
-                <Text style={styles.sumVal}>{formatPaisa(chargerFeePaisa)}</Text>
-              </View>
-              <View style={styles.summaryRow}>
-                <Text style={styles.sumLabel}>Platform Service & Insurance ({commissionPercent}%)</Text>
-                <Text style={styles.sumVal}>{formatPaisa(platformFeePaisa)}</Text>
-              </View>
-              <View style={[styles.summaryRow, styles.totalRow]}>
-                <Text style={styles.totalLabel}>Total Payable</Text>
-                <Text style={styles.totalVal}>{formatPaisa(totalCostPaisa)}</Text>
-              </View>
-            </View>
-
-            {/* Cancellation Policy Text */}
-            <View style={styles.policyCard}>
-              <Ionicons name="information-circle-outline" size={16} color="#475569" />
-              <Text style={styles.policyText}>
-                <Text style={{ fontWeight: '700' }}>Cancellation Policy:</Text> 100% full refund if cancelled up to 2 hours before the start time. 50% refund if cancelled within 2 hours. Non-refundable after the slot begins.
+      {/* Price breakdown */}
+      <View style={styles.breakdown}>
+        <Stack gap="md">
+          <Row justify="space-between" align="flex-start">
+            <Stack flex={1} gap="xxs">
+              <Text variant="label">Estimated energy</Text>
+              <Text variant="footnote" tone="secondary">
+                {durationHours} h at {formatKw(charger.powerKw)}, about 85% efficient{estimatedKwh < theoreticalEnergy ? `, capped at your ${vehicleBattery} kWh battery` : ''}
               </Text>
-            </View>
-
-            {/* Confirm CTA */}
-            <TouchableOpacity style={styles.confirmBtn} onPress={handleConfirm}>
-              <Ionicons name="shield-checkmark" size={18} color="#FFFFFF" />
-              <Text style={styles.confirmText}>Confirm & Reserve Slot</Text>
-            </TouchableOpacity>
-          </ScrollView>
-        </View>
+            </Stack>
+            <Text variant="label" tabular>
+              {estimatedKwh} kWh
+            </Text>
+          </Row>
+          <Divider />
+          <Row justify="space-between">
+            <Text variant="callout" tone="secondary" style={styles.flex1}>
+              Charging fee ({estimatedKwh} kWh × {formatPaisa(charger.ratePerKwhPaisa)})
+            </Text>
+            <Text variant="callout" tabular>
+              {formatPaisa(chargerFeePaisa)}
+            </Text>
+          </Row>
+          <Row justify="space-between">
+            <Text variant="callout" tone="secondary" style={styles.flex1}>
+              Platform fee ({commissionPercent}%)
+            </Text>
+            <Text variant="callout" tabular>
+              {formatPaisa(platformFeePaisa)}
+            </Text>
+          </Row>
+          <Divider />
+          <Row justify="space-between">
+            <Text variant="title3">Total</Text>
+            <Text variant="title3" tabular>
+              {formatPaisa(totalCostPaisa)}
+            </Text>
+          </Row>
+          <Text variant="footnote" tone="secondary">
+            You pay for the energy actually delivered, so the final total can be lower. An idle fee of {formatPaisa(charger.unattendedFeePaisa)} per hour applies only if you stay past your slot.
+          </Text>
+        </Stack>
       </View>
 
-      {/* Raast QR Modal Preview */}
-      <Modal visible={showRaastQrModal} animationType="fade" transparent>
-        <View style={styles.raastBackdrop}>
-          <View style={styles.raastCard}>
-            <View style={styles.raastHeader}>
-              <Text style={styles.raastTitle}>State Bank Raast Instant Pay</Text>
-              <TouchableOpacity onPress={() => setShowRaastQrModal(false)}>
-                <Ionicons name="close" size={22} color="#6b7280" />
-              </TouchableOpacity>
-            </View>
-            <Text style={styles.raastSub}>
-              Scan with any Pakistani banking app (HBL, Meezan, Nayapay, SadaPay). Zero transaction fees.
-            </Text>
-
-            <View style={styles.qrCanvas}>
-              <Ionicons name="qr-code-outline" size={130} color={THEME.colors.primaryDark} />
-              <Text style={styles.qrIban}>Raast ID: chargepk.pay@raast</Text>
-              <Text style={styles.qrAmount}>Amount: {formatPaisa(totalCostPaisa)}</Text>
-            </View>
-
-            <TouchableOpacity
-              style={styles.raastDoneBtn}
-              onPress={() => setShowRaastQrModal(false)}
-            >
-              <Text style={styles.raastDoneText}>Ready to Confirm</Text>
-            </TouchableOpacity>
-          </View>
+      {/* Payment */}
+      <Stack gap="sm">
+        <Text variant="label">Pay with</Text>
+        <View accessibilityRole="radiogroup" accessibilityLabel="Payment method" style={styles.payments}>
+          {accepted.map((p, i) => {
+            const on = p.id === selectedPayment;
+            return (
+              <React.Fragment key={p.id}>
+                {i > 0 ? <Divider inset={56} /> : null}
+                <Pressable
+                  onPress={() => setPayment(p.id)}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: on }}
+                  accessibilityLabel={`${p.label}, ${p.description}`}
+                  style={({ pressed }) => [styles.payment, pressed && { backgroundColor: t.colors.pressed }]}
+                >
+                  <Icon name={p.icon} size="md" tone={on ? 'primary' : 'secondary'} />
+                  <Stack flex={1} gap="xxs">
+                    <Text variant="body" weight={on ? 'semibold' : 'regular'}>
+                      {p.label}
+                    </Text>
+                    <Text variant="footnote" tone="secondary">
+                      {p.description}
+                    </Text>
+                  </Stack>
+                  <Icon name={on ? 'radio-button-on' : 'radio-button-off'} size="lg" tone={on ? 'primary' : 'tertiary'} />
+                </Pressable>
+              </React.Fragment>
+            );
+          })}
         </View>
-      </Modal>
-    </Modal>
+      </Stack>
+
+      <Callout
+        icon="information-circle-outline"
+        title="Free cancellation up to 2 hours before"
+        message="Full refund up to 2 hours before the start, 50% within 2 hours, no refund once the slot has started."
+      />
+    </Sheet>
   );
 };
 
-const styles = StyleSheet.create({
-  overlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    justifyContent: 'flex-end',
-  },
-  sheet: {
-    backgroundColor: '#ffffff',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    maxHeight: '92%',
-    paddingBottom: 24,
-  },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingTop: 18,
-    paddingBottom: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: '#f3f4f6',
-  },
-  sheetTitle: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: '#111827',
-  },
-  sheetSub: {
-    fontSize: 12,
-    color: '#6b7280',
-    marginTop: 2,
-  },
-  closeBtn: {
-    padding: 6,
-    minHeight: 44,
-    minWidth: 44,
+const useStyles = makeStyles((t) => ({
+  slots: { flexDirection: 'row', flexWrap: 'wrap', gap: t.space.sm },
+  slot: {
+    flexBasis: '22%',
+    flexGrow: 1,
+    minHeight: 52,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  body: {
-    paddingHorizontal: 20,
-  },
-  scrollContent: {
-    paddingVertical: 14,
-    gap: 12,
-  },
-  chargerPill: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    backgroundColor: '#ecfdf5',
-    padding: 12,
-    borderRadius: 14,
+    borderRadius: t.radius.md,
     borderWidth: 1,
-    borderColor: '#a7f3d0',
+    borderColor: t.colors.borderStrong,
+    backgroundColor: t.colors.surface,
+    paddingVertical: t.space.xs,
   },
-  chargerTextGroup: {
-    flex: 1,
-  },
-  pillTitle: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: '#065f46',
-  },
-  pillSub: {
-    fontSize: 12,
-    color: '#047857',
-    marginTop: 2,
-  },
-  sectionHeading: {
-    fontSize: 11,
-    fontWeight: '800',
-    color: '#9ca3af',
-    letterSpacing: 0.8,
-    marginTop: 8,
-  },
-  vehicleRow: {
-    gap: 10,
-  },
-  vehicleChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 12,
-    backgroundColor: '#f3f4f6',
-    borderWidth: 1,
-    borderColor: '#e5e7eb',
-    minHeight: 44,
-  },
-  activeVehicleChip: {
-    backgroundColor: '#ecfdf5',
-    borderColor: '#059669',
-  },
-  vehicleText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#374151',
-  },
-  activeVehicleText: {
-    color: '#059669',
-  },
-  vehiclePlate: {
-    fontSize: 10,
-    color: '#6b7280',
-    marginTop: 1,
-  },
-  dateRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  dateChip: {
-    flex: 1,
-    paddingVertical: 10,
-    alignItems: 'center',
-    backgroundColor: '#f3f4f6',
-    borderRadius: 10,
-    minHeight: 44,
-    justifyContent: 'center',
-  },
-  activeDateChip: {
-    backgroundColor: '#059669',
-  },
-  dateText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#4b5563',
-  },
-  activeDateText: {
-    color: '#ffffff',
-  },
-  slotsGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-  },
-  slotChip: {
-    width: '23%',
-    paddingVertical: 8,
-    alignItems: 'center',
-    backgroundColor: '#f3f4f6',
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#e5e7eb',
-    minHeight: 44,
-    justifyContent: 'center',
-  },
-  activeSlotChip: {
-    backgroundColor: '#059669',
-    borderColor: '#047857',
-  },
-  disabledSlotChip: {
-    backgroundColor: '#e2e8f0',
-    opacity: 0.6,
-  },
-  slotText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#374151',
-  },
-  activeSlotText: {
-    color: '#FFFFFF',
-  },
-  disabledSlotText: {
-    color: '#94a3b8',
-    textDecorationLine: 'line-through',
-  },
-  slotReason: {
-    fontSize: 9,
-    color: '#ef4444',
-    marginTop: 2,
-  },
-  durationRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  durationChip: {
-    flex: 1,
-    paddingVertical: 10,
-    alignItems: 'center',
-    backgroundColor: '#f3f4f6',
-    borderRadius: 10,
-    minHeight: 44,
-    justifyContent: 'center',
-  },
-  activeDurationChip: {
-    backgroundColor: '#059669',
-  },
-  durationText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#4b5563',
-  },
-  activeDurationText: {
-    color: '#ffffff',
-  },
-  recurringToggle: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    backgroundColor: '#f9fafb',
-    borderRadius: 12,
-    padding: 12,
-    marginTop: 4,
-  },
-  recurringInfo: {
-    flex: 1,
-    paddingRight: 10,
-  },
-  recTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#111827',
-  },
-  recSub: {
-    fontSize: 11,
-    color: '#6b7280',
-    marginTop: 2,
-  },
-  paymentMethodRow: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  paymentMethodChip: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 4,
-    paddingVertical: 10,
-    borderRadius: 10,
-    backgroundColor: '#f3f4f6',
-    borderWidth: 1,
-    borderColor: '#e5e7eb',
-    minHeight: 44,
-  },
-  activePaymentChip: {
-    backgroundColor: '#ecfdf5',
-    borderColor: '#059669',
-  },
-  paymentMethodText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#4b5563',
-  },
-  activePaymentText: {
-    color: '#065f46',
-  },
-  summaryBox: {
-    backgroundColor: '#f9fafb',
-    borderRadius: 14,
-    padding: 14,
-    gap: 6,
-    marginTop: 4,
-    borderWidth: 1,
-    borderColor: '#e5e7eb',
-  },
-  summaryHeader: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: '#9ca3af',
-    letterSpacing: 0.8,
-    marginBottom: 4,
-  },
-  summaryRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-  sumLabel: {
-    fontSize: 12,
-    color: '#6b7280',
-    flex: 1,
-  },
-  sumVal: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#111827',
-  },
-  totalRow: {
-    borderTopWidth: 1,
-    borderTopColor: '#e5e7eb',
-    paddingTop: 8,
-    marginTop: 4,
-  },
-  totalLabel: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: '#111827',
-  },
-  totalVal: {
-    fontSize: 17,
-    fontWeight: '900',
-    color: '#059669',
-  },
-  policyCard: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 8,
-    backgroundColor: '#f1f5f9',
-    padding: 10,
-    borderRadius: 10,
-  },
-  policyText: {
-    flex: 1,
-    fontSize: 11,
-    color: '#475569',
-    lineHeight: 16,
-  },
-  confirmBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 8,
-    backgroundColor: '#059669',
-    paddingVertical: 14,
-    borderRadius: 14,
-    marginTop: 6,
-    marginBottom: 16,
-    minHeight: 48,
-  },
-  confirmText: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: '#ffffff',
-  },
-  raastBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 20,
-  },
-  raastCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 20,
-    padding: 20,
-    width: '100%',
-    maxWidth: 360,
-    alignItems: 'center',
-  },
-  raastHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    width: '100%',
-  },
-  raastTitle: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: '#111827',
-  },
-  raastSub: {
-    fontSize: 12,
-    color: '#6b7280',
-    textAlign: 'center',
-    marginVertical: 10,
-    lineHeight: 16,
-  },
-  qrCanvas: {
-    alignItems: 'center',
-    padding: 16,
-    backgroundColor: '#f8fafc',
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: '#e2e8f0',
-    width: '100%',
-    marginVertical: 10,
-  },
-  qrIban: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#059669',
-    marginTop: 8,
-  },
-  qrAmount: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: '#111827',
-    marginTop: 4,
-  },
-  raastDoneBtn: {
-    backgroundColor: '#059669',
-    width: '100%',
-    paddingVertical: 12,
-    borderRadius: 12,
-    alignItems: 'center',
-    marginTop: 10,
-    minHeight: 44,
-  },
-  raastDoneText: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '800',
-  },
-});
+  slotOn: { backgroundColor: t.colors.primary, borderColor: t.colors.primary },
+  slotOff: { backgroundColor: t.colors.surfaceMuted, borderColor: t.colors.border },
+  breakdown: { padding: t.space.lg, borderRadius: t.radius.lg, backgroundColor: t.colors.surfaceMuted },
+  payments: { borderRadius: t.radius.lg, borderWidth: 1, borderColor: t.colors.border, overflow: 'hidden' },
+  payment: { flexDirection: 'row', alignItems: 'center', gap: t.space.lg, minHeight: 64, paddingHorizontal: t.space.lg, paddingVertical: t.space.md },
+  flex1: { flex: 1 },
+}));

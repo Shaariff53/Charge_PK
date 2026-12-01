@@ -59,6 +59,15 @@ npm run mobile:web                # web browser on http://localhost:8081
 npm run mobile                    # Metro bundler for Android / iOS devices
 ```
 
+The app uses built-in demo data by default. To sign in through the real API, start the API (below) and set in `apps/mobile/.env`:
+
+```bash
+EXPO_PUBLIC_API_URL=http://localhost:4000/v1
+EXPO_PUBLIC_API_SERVICES=auth     # services that use the real API; the rest stay on demo data
+```
+
+Restart the app after changing `.env`. In development no SMS is sent: the login code appears in the API's terminal.
+
 **API** (full steps in [apps/api/README.md](apps/api/README.md))
 
 ```bash

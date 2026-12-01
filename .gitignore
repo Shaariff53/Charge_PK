@@ -5,6 +5,8 @@ node_modules/
 
 # Expo
 .expo/
+# Copied from node_modules by apps/mobile/scripts/copy-map-worker.js
+apps/mobile/public/maplibre/
 dist/
 web-build/
 expo-env.d.ts

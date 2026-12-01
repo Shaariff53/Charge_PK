@@ -1,18 +1,66 @@
-import React from 'react';
-import { Tabs, Redirect } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
-import { THEME } from '@/theme';
+import React, { useEffect, useState } from 'react';
+import { Animated, Platform, View } from 'react-native';
+import { Redirect, Tabs } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useActiveSession } from '@/hooks/useActiveSession';
 import { useAppStore } from '@/store/appStore';
-import { View, StyleSheet } from 'react-native';
+import { Icon, useReducedMotion, useTheme, type IconName } from '@/ui';
+
+/** Small pulsing dot on the Charge tab while a session is running. */
+function LiveDot() {
+  const t = useTheme();
+  const reduced = useReducedMotion();
+  const pulse = useState(() => new Animated.Value(1))[0];
+  useEffect(() => {
+    if (reduced) return;
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, { toValue: 0.35, duration: 700, useNativeDriver: Platform.OS !== 'web' }),
+        Animated.timing(pulse, { toValue: 1, duration: 700, useNativeDriver: Platform.OS !== 'web' }),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [pulse, reduced]);
+  return (
+    <Animated.View
+      style={{
+        position: 'absolute',
+        top: -2,
+        right: -6,
+        width: 10,
+        height: 10,
+        borderRadius: 5,
+        backgroundColor: t.colors.successSolid,
+        borderWidth: 2,
+        borderColor: t.colors.surface,
+        opacity: pulse,
+      }}
+    />
+  );
+}
+
+function tabIcon(outline: IconName, filled: IconName, live?: boolean) {
+  function TabIcon({ color, focused }: { color: unknown; focused: boolean }) {
+    return (
+      <View>
+        <Icon name={focused ? filled : outline} size="lg" color={String(color)} />
+        {live ? <LiveDot /> : null}
+      </View>
+    );
+  }
+  return TabIcon;
+}
 
 export default function DriverTabsLayout() {
+  const t = useTheme();
+  const insets = useSafeAreaInsets();
   const user = useAppStore((state) => state.user);
-  const token = useAppStore((state) => state.token);
+  const isSignedIn = useAppStore((state) => state.isSignedIn);
   const { session } = useActiveSession();
   const isCharging = session !== null;
 
-  if (!user || !token) {
+  if (!user || !isSignedIn) {
     return <Redirect href="/(auth)/login" />;
   }
 
@@ -20,95 +68,34 @@ export default function DriverTabsLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: THEME.colors.primary,
-        tabBarInactiveTintColor: THEME.colors.textMuted,
+        tabBarActiveTintColor: t.colors.primary,
+        tabBarInactiveTintColor: t.colors.textSecondary,
         tabBarStyle: {
-          backgroundColor: THEME.colors.surface,
-          borderTopColor: THEME.colors.border,
-          height: 58,
-          paddingBottom: 4,
-          paddingTop: 4,
+          backgroundColor: t.colors.surface,
+          borderTopColor: t.colors.border,
+          borderTopWidth: 1,
+          height: 72 + insets.bottom,
+          paddingTop: t.space.sm,
+          paddingBottom: insets.bottom + t.space.sm,
+          elevation: 0,
         },
-        tabBarLabelStyle: {
-          fontSize: 10,
-          fontWeight: '700',
-          marginBottom: 2,
-        },
+        tabBarItemStyle: { minHeight: 48 },
+        tabBarLabelStyle: { fontFamily: t.font('semibold'), fontSize: 12, lineHeight: 16 },
+        sceneStyle: { backgroundColor: t.colors.background },
       }}
     >
-      <Tabs.Screen
-        name="explore"
-        options={{
-          title: 'Find Charger',
-          tabBarIcon: ({ color, focused }) => (
-            <Ionicons name={focused ? 'map' : 'map-outline'} size={22} color={color ? String(color) : undefined} />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="bookings"
-        options={{
-          title: 'Bookings',
-          tabBarIcon: ({ color, focused }) => (
-            <Ionicons name={focused ? 'calendar' : 'calendar-outline'} size={22} color={color ? String(color) : undefined} />
-          ),
-        }}
-      />
+      <Tabs.Screen name="explore" options={{ title: 'Explore', tabBarIcon: tabIcon('map-outline', 'map') }} />
+      <Tabs.Screen name="bookings" options={{ title: 'Bookings', tabBarIcon: tabIcon('calendar-outline', 'calendar') }} />
       <Tabs.Screen
         name="charge"
         options={{
           title: 'Charge',
-          tabBarIcon: ({ color, focused }) => (
-            <View style={styles.chargeIconWrap}>
-              <Ionicons
-                name={focused ? 'flash' : 'flash-outline'}
-                size={22}
-                color={isCharging ? '#ffffff' : (color ? String(color) : undefined)}
-              />
-              {isCharging && <View style={styles.activeDot} />}
-            </View>
-          ),
-          tabBarItemStyle: isCharging ? styles.activeChargeTab : undefined,
+          tabBarIcon: tabIcon('flash-outline', 'flash', isCharging),
+          tabBarAccessibilityLabel: isCharging ? 'Charge, session in progress' : 'Charge',
         }}
       />
-      <Tabs.Screen
-        name="garage"
-        options={{
-          title: 'Garage',
-          tabBarIcon: ({ color, focused }) => (
-            <Ionicons name={focused ? 'car-sport' : 'car-sport-outline'} size={22} color={color ? String(color) : undefined} />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="profile"
-        options={{
-          title: 'Account',
-          tabBarIcon: ({ color, focused }) => (
-            <Ionicons name={focused ? 'person' : 'person-outline'} size={22} color={color ? String(color) : undefined} />
-          ),
-        }}
-      />
+      <Tabs.Screen name="garage" options={{ title: 'Garage', tabBarIcon: tabIcon('car-sport-outline', 'car-sport') }} />
+      <Tabs.Screen name="profile" options={{ title: 'Account', tabBarIcon: tabIcon('person-outline', 'person') }} />
     </Tabs>
   );
 }
-
-const styles = StyleSheet.create({
-  chargeIconWrap: {
-    position: 'relative',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  activeChargeTab: {
-    // optional styling when charging
-  },
-  activeDot: {
-    position: 'absolute',
-    top: -2,
-    right: -4,
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    backgroundColor: '#10b981',
-  },
-});

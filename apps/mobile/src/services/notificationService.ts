@@ -50,6 +50,8 @@ export class NotificationService {
       if (Platform.OS === 'android') {
         await Notifications.setNotificationChannelAsync('default', {
           name: 'Charge.pk EV Updates',
+          // False positive: eslint-plugin-import cannot follow expo-notifications' `export *` of this enum; it exists at runtime.
+          // eslint-disable-next-line import/namespace
           importance: Notifications.AndroidImportance.MAX,
           vibrationPattern: [0, 250, 250, 250],
           lightColor: '#059669',

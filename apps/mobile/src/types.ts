@@ -70,7 +70,7 @@ export interface HostCharger {
   blockedDates?: string[];
   instantBook?: boolean;
   bufferMinutes?: number;
-  reviewsList?: Array<{
+  reviewsList?: {
     id: string;
     author: string;
     avatar?: string;
@@ -82,7 +82,7 @@ export interface HostCharger {
       replyText: string;
       repliedAt: string;
     };
-  }>;
+  }[];
   createdAt: string; // ISO 8601
   updatedAt: string; // ISO 8601
 }

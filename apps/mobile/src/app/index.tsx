@@ -1,19 +1,24 @@
 import React, { useEffect } from 'react';
-import { View, ActivityIndicator, StyleSheet } from 'react-native';
+import { ActivityIndicator } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useAppStore } from '@/store/appStore';
-import { THEME } from '@/theme';
+import { Screen, Stack, useTheme } from '@/ui';
+import { BrandMark } from '@/features/auth/BrandMark';
 
 export default function Index() {
   const router = useRouter();
+  const theme = useTheme();
   const user = useAppStore((state) => state.user);
-  const token = useAppStore((state) => state.token);
+  const isSignedIn = useAppStore((state) => state.isSignedIn);
+  const sessionReady = useAppStore((state) => state.sessionReady);
   const activeRole = useAppStore((state) => state.activeRole);
   const hasCompletedOnboarding = useAppStore((state) => state.hasCompletedOnboarding);
 
   useEffect(() => {
+    // Wait until startup has checked the stored session before deciding where to go.
+    if (!sessionReady) return;
     const timer = setTimeout(() => {
-      if (!user || !token) {
+      if (!user || !isSignedIn) {
         if (!hasCompletedOnboarding) {
           router.replace('/(auth)/splash');
         } else {
@@ -27,20 +32,14 @@ export default function Index() {
     }, 50);
 
     return () => clearTimeout(timer);
-  }, [user, token, activeRole, hasCompletedOnboarding, router]);
+  }, [user, isSignedIn, sessionReady, activeRole, hasCompletedOnboarding, router]);
 
   return (
-    <View style={styles.container}>
-      <ActivityIndicator size="large" color={THEME.colors.primary} />
-    </View>
+    <Screen scroll={false} contentStyle={{ alignItems: 'center', justifyContent: 'center' }}>
+      <Stack gap="xxl" align="center" accessible accessibilityLabel="Loading Charge.pk" accessibilityRole="progressbar">
+        <BrandMark size={64} />
+        <ActivityIndicator size="small" color={theme.colors.primary} />
+      </Stack>
+    </Screen>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: THEME.colors.background,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-});

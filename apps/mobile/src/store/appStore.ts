@@ -2,10 +2,12 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { UserProfile, UserRole } from '@/types';
+import { isApiService } from '@/config/env';
+
+export type ThemePreference = 'system' | 'light' | 'dark';
 
 export interface TempAuthState {
   phone: string;
-  token?: string;
   isNewUser?: boolean;
   userId?: string;
   devCode?: string;
@@ -13,9 +15,17 @@ export interface TempAuthState {
 
 interface AppState {
   user: UserProfile | null;
-  token: string | null;
+  /**
+   * Whether this device has a signed-in session. Never holds a token: real tokens live in
+   * secure storage (src/services/api/authSession.ts), because this store is saved in plain AsyncStorage.
+   */
+  isSignedIn: boolean;
+  /** Not persisted. True once startup has checked the stored session (see useSessionBootstrap). */
+  sessionReady: boolean;
   activeRole: UserRole;
   language: 'en' | 'ur';
+  /** Light, dark, or follow the phone's setting. */
+  themePreference: ThemePreference;
   hasCompletedOnboarding: boolean;
   favorites: string[];
   activeSessionId: string | null;
@@ -23,12 +33,14 @@ interface AppState {
 
   // Actions
   setUser: (user: UserProfile | null) => void;
-  setToken: (token: string | null) => void;
+  setSignedIn: (signedIn: boolean) => void;
+  setSessionReady: (ready: boolean) => void;
   setActiveRole: (role: UserRole) => void;
   switchActiveRole: (role: UserRole) => boolean;
   addRole: (role: UserRole) => void;
   toggleRole: () => void;
   setLanguage: (lang: 'en' | 'ur') => void;
+  setThemePreference: (pref: ThemePreference) => void;
   setHasCompletedOnboarding: (val: boolean) => void;
   setTempAuth: (temp: TempAuthState | null) => void;
   toggleFavorite: (chargerId: string) => void;
@@ -51,13 +63,18 @@ const SEED_USER: UserProfile = {
   createdAt: '2026-01-15T10:00:00.000Z',
 };
 
+// The demo account only exists in mock mode. With real login, nobody is signed in by default.
+const useMockAuth = !isApiService('auth');
+
 export const useAppStore = create<AppState>()(
   persist(
     (set, get) => ({
-      user: SEED_USER,
-      token: 'mock-token-usr-901',
+      user: useMockAuth ? SEED_USER : null,
+      isSignedIn: useMockAuth,
+      sessionReady: false,
       activeRole: 'driver',
       language: 'en',
+      themePreference: 'system',
       hasCompletedOnboarding: true,
       favorites: ['charger-1', 'charger-m2-1'],
       activeSessionId: null,
@@ -70,7 +87,9 @@ export const useAppStore = create<AppState>()(
         });
       },
 
-      setToken: (token) => set({ token }),
+      setSignedIn: (isSignedIn) => set({ isSignedIn }),
+
+      setSessionReady: (sessionReady) => set({ sessionReady }),
 
       setActiveRole: (activeRole) => set({ activeRole }),
 
@@ -120,6 +139,8 @@ export const useAppStore = create<AppState>()(
 
       setLanguage: (language) => set({ language }),
 
+      setThemePreference: (themePreference) => set({ themePreference }),
+
       setHasCompletedOnboarding: (hasCompletedOnboarding) => set({ hasCompletedOnboarding }),
 
       setTempAuth: (tempAuth) => set({ tempAuth }),
@@ -136,7 +157,7 @@ export const useAppStore = create<AppState>()(
       logout: () =>
         set({
           user: null,
-          token: null,
+          isSignedIn: false,
           activeRole: 'driver',
           activeSessionId: null,
           tempAuth: null,
@@ -145,12 +166,23 @@ export const useAppStore = create<AppState>()(
     }),
     {
       name: 'charge-pk-storage',
+      version: 1,
       storage: createJSONStorage(() => AsyncStorage),
+      // v0 stored a token string here in plain AsyncStorage. Keep only whether one existed.
+      migrate: (persisted, version) => {
+        const state = (persisted ?? {}) as Record<string, unknown>;
+        if (version < 1) {
+          const { token, ...rest } = state;
+          return { ...rest, isSignedIn: Boolean(token) } as unknown as AppState;
+        }
+        return state as unknown as AppState;
+      },
       partialize: (state) => ({
         user: state.user,
-        token: state.token,
+        isSignedIn: state.isSignedIn,
         activeRole: state.activeRole,
         language: state.language,
+        themePreference: state.themePreference,
         hasCompletedOnboarding: state.hasCompletedOnboarding,
         favorites: state.favorites,
         activeSessionId: state.activeSessionId,

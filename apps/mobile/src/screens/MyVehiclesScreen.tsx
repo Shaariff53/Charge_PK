@@ -1,29 +1,39 @@
 import React, { useState } from 'react';
+import { View } from 'react-native';
+import { AppHeader } from '@/components/AppHeader';
+import { IconTile } from '@/features/driver/parts';
+import { VehicleFormSheet, type VehicleFormValues } from '@/features/driver/VehicleFormSheet';
+import { EVVehicle } from '@/types';
 import {
-  View,
+  Badge,
+  Button,
+  Card,
+  Divider,
+  EmptyState,
+  ErrorState,
+  Icon,
+  IconButton,
+  makeStyles,
+  Row,
+  Screen,
+  Skeleton,
+  Stack,
   Text,
-  StyleSheet,
-  ScrollView,
-  TouchableOpacity,
-  TextInput,
-  Modal,
-  Alert,
-  RefreshControl,
-} from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { EVVehicle, ChargerConnectorType } from '@/types';
-import { THEME } from '@/theme';
-import { EmptyState, Skeleton } from '@/components/ui';
+  useConfirm,
+  useToast,
+  type IconName,
+} from '@/ui';
 import { AppHaptics } from '@/utils/haptics';
 
 interface MyVehiclesScreenProps {
   vehicles: EVVehicle[];
-  onAddVehicle: (newVehicle: EVVehicle) => void;
-  onEditVehicle?: (vehicle: EVVehicle) => void;
-  onDeleteVehicle?: (vehicleId: string) => void;
-  onSetDefault: (vehicleId: string) => void;
+  onAddVehicle: (values: VehicleFormValues) => Promise<unknown>;
+  onEditVehicle: (vehicleId: string, values: VehicleFormValues) => Promise<unknown>;
+  onDeleteVehicle: (vehicleId: string) => Promise<unknown>;
+  onSetDefault: (vehicleId: string) => Promise<unknown>;
   isLoading?: boolean;
-  onRefresh?: () => Promise<any> | void;
+  isError?: boolean;
+  onRefresh?: () => void;
   isRefreshing?: boolean;
 }
 
@@ -34,595 +44,270 @@ export const MyVehiclesScreen: React.FC<MyVehiclesScreenProps> = ({
   onDeleteVehicle,
   onSetDefault,
   isLoading = false,
+  isError = false,
   onRefresh,
   isRefreshing = false,
 }) => {
-  const [modalVisible, setModalVisible] = useState(false);
-  const [editingVehicleId, setEditingVehicleId] = useState<string | null>(null);
+  const confirm = useConfirm();
+  const toast = useToast();
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [editing, setEditing] = useState<EVVehicle | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
 
-  const [make, setMake] = useState('');
-  const [model, setModel] = useState('');
-  const [batteryKwh, setBatteryKwh] = useState('60');
-  const [plateNumber, setPlateNumber] = useState('');
-  const [connectorType, setConnectorType] = useState<ChargerConnectorType>('CCS 2');
+  // Default vehicle first, then the rest in the order they were added.
+  const sorted = [...vehicles].sort((a, b) => Number(b.isDefault) - Number(a.isDefault) || a.createdAt.localeCompare(b.createdAt));
 
-  const popularModels = [
-    { make: 'BYD', model: 'Atto 3', battery: '60.5', connector: 'CCS 2' as const },
-    { make: 'Deepal', model: 'S07', battery: '66.8', connector: 'CCS 2' as const },
-    { make: 'MG', model: 'MG4 EV', battery: '51.0', connector: 'CCS 2' as const },
-    { make: 'Honri', model: 'VE 2.0', battery: '18.5', connector: 'Type 2' as const },
-    { make: 'Audi', model: 'e-tron 55', battery: '95.0', connector: 'CCS 2' as const },
-  ];
-
-  const handleOpenAdd = () => {
-    setEditingVehicleId(null);
-    setMake('');
-    setModel('');
-    setBatteryKwh('60');
-    setPlateNumber('');
-    setConnectorType('CCS 2');
-    setModalVisible(true);
+  const openAdd = () => {
+    setEditing(null);
+    setSheetOpen(true);
+  };
+  const openEdit = (v: EVVehicle) => {
+    setEditing(v);
+    setSheetOpen(true);
   };
 
-  const handleOpenEdit = (v: EVVehicle) => {
-    setEditingVehicleId(v.id);
-    setMake(v.make);
-    setModel(v.model);
-    setBatteryKwh(v.batteryKwh.toString());
-    setPlateNumber(v.plateNumber);
-    setConnectorType(v.connectorType);
-    setModalVisible(true);
-  };
-
-  const handleApplyPreset = (p: typeof popularModels[0]) => {
-    setMake(p.make);
-    setModel(p.model);
-    setBatteryKwh(p.battery);
-    setConnectorType(p.connector);
-  };
-
-  const handleSaveVehicle = () => {
-    if (!make.trim() || !model.trim() || !plateNumber.trim()) {
-      Alert.alert('Required Fields', 'Please fill in make, model, and registration plate.');
-      return;
-    }
-
-    const capacity = parseFloat(batteryKwh) || 50;
-
-    if (editingVehicleId && onEditVehicle) {
-      const existing = vehicles.find((v) => v.id === editingVehicleId);
-      if (existing) {
-        onEditVehicle({
-          ...existing,
-          make: make.trim(),
-          model: model.trim(),
-          batteryKwh: capacity,
-          connectorType,
-          plateNumber: plateNumber.trim().toUpperCase(),
-          estimatedRangeKm: Math.round(capacity * 6.5),
-          updatedAt: new Date().toISOString(),
-        });
+  const handleSubmit = async (values: VehicleFormValues) => {
+    setSaving(true);
+    try {
+      if (editing) {
+        await onEditVehicle(editing.id, values);
+        toast({ message: 'Vehicle updated.', tone: 'success' });
+      } else {
+        await onAddVehicle(values);
+        toast({ message: `${values.make} ${values.model} added to your garage.`, tone: 'success' });
       }
-    } else {
-      const newVeh: EVVehicle = {
-        id: `veh-${Date.now()}`,
-        userId: 'usr-901',
-        make: make.trim(),
-        model: model.trim(),
-        batteryKwh: capacity,
-        connectorType,
-        plateNumber: plateNumber.trim().toUpperCase(),
-        isDefault: vehicles.length === 0,
-        estimatedRangeKm: Math.round(capacity * 6.5),
-        createdAt: new Date().toISOString(),
-      };
-      onAddVehicle(newVeh);
+      AppHaptics.success();
+      setSheetOpen(false);
+    } catch {
+      toast({ message: 'Could not save the vehicle. Try again.', tone: 'danger' });
+    } finally {
+      setSaving(false);
     }
-
-    setModalVisible(false);
   };
 
-  const handleDelete = (v: EVVehicle) => {
-    Alert.alert(
-      'Remove Vehicle',
-      `Are you sure you want to remove ${v.make} ${v.model} (${v.plateNumber}) from your garage?`,
-      [
-        { text: 'Keep Vehicle', style: 'cancel' },
-        {
-          text: 'Remove',
-          style: 'destructive',
-          onPress: () => onDeleteVehicle && onDeleteVehicle(v.id),
-        },
-      ]
+  const handleDelete = async (v: EVVehicle) => {
+    const ok = await confirm({
+      title: `Remove ${v.make} ${v.model}?`,
+      message: v.isDefault
+        ? `${v.plateNumber} is your default vehicle. Another vehicle in your garage becomes the default.`
+        : `${v.plateNumber} will be removed from your garage. Past bookings are not affected.`,
+      confirmLabel: 'Remove',
+      cancelLabel: 'Keep',
+      destructive: true,
+      icon: 'trash-outline',
+    });
+    if (!ok) return;
+    setBusyId(v.id);
+    try {
+      await onDeleteVehicle(v.id);
+      toast({ message: `${v.make} ${v.model} removed.`, tone: 'success' });
+    } catch {
+      toast({ message: 'Could not remove the vehicle. Try again.', tone: 'danger' });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleDefault = async (v: EVVehicle) => {
+    setBusyId(v.id);
+    try {
+      await onSetDefault(v.id);
+      AppHaptics.selection();
+      toast({ message: `${v.make} ${v.model} is now your default vehicle.`, tone: 'success' });
+    } catch {
+      toast({ message: 'Could not change the default vehicle. Try again.', tone: 'danger' });
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  let content: React.ReactNode;
+  if (isLoading && vehicles.length === 0) {
+    content = (
+      <Stack gap="md">
+        <VehicleSkeleton />
+        <VehicleSkeleton />
+      </Stack>
     );
-  };
+  } else if (isError && vehicles.length === 0) {
+    content = <ErrorState message="We could not load your vehicles. Check your connection and try again." onAction={onRefresh} />;
+  } else if (vehicles.length === 0) {
+    content = (
+      <EmptyState
+        icon="car-sport-outline"
+        title="Add your first EV"
+        message="Tell us what you drive and we will only show chargers with the right connector."
+        actionLabel="Add vehicle"
+        onAction={openAdd}
+      />
+    );
+  } else {
+    content = (
+      <Stack gap="md">
+        <Row justify="space-between" gap="md">
+          <Text variant="subhead" tone="secondary">
+            {vehicles.length === 1 ? '1 vehicle' : `${vehicles.length} vehicles`}
+          </Text>
+          <Button title="Add vehicle" icon="add" size="sm" variant="secondary" onPress={openAdd} />
+        </Row>
+        {sorted.map((v) => (
+          <VehicleCard
+            key={v.id}
+            vehicle={v}
+            busy={busyId === v.id}
+            canDelete={vehicles.length > 1}
+            onEdit={() => openEdit(v)}
+            onDelete={() => handleDelete(v)}
+            onSetDefault={() => handleDefault(v)}
+          />
+        ))}
+        <Text variant="footnote" tone="tertiary" align="center">
+          Your default vehicle is pre-selected when you book a charger.
+        </Text>
+      </Stack>
+    );
+  }
 
   return (
-    <View style={styles.container}>
-      {/* Top Header */}
-      <View style={styles.headerRow}>
-        <View>
-          <Text style={styles.heading}>My EV Garage</Text>
-          <Text style={styles.subheading}>Manage your vehicles & charging port profiles</Text>
-        </View>
-        <TouchableOpacity
-          style={styles.addBtn}
-          onPress={handleOpenAdd}
-          accessibilityRole="button"
-          accessibilityLabel="Add New EV"
-        >
-          <Ionicons name="add" size={18} color="#ffffff" />
-          <Text style={styles.addBtnText}>Add EV</Text>
-        </TouchableOpacity>
-      </View>
-
-      <ScrollView
-        style={styles.list}
-        contentContainerStyle={styles.listContent}
-        refreshControl={
-          onRefresh ? (
-            <RefreshControl
-              refreshing={isRefreshing}
-              onRefresh={() => {
-                AppHaptics.impactLight();
-                onRefresh();
-              }}
-              colors={[THEME.colors.primary]}
-              tintColor={THEME.colors.primary}
-            />
-          ) : undefined
-        }
-      >
-        {isLoading && vehicles.length === 0 ? (
-          <View style={{ gap: 14 }}>
-            {[1, 2].map((k) => (
-              <View key={k} style={styles.vehicleCard}>
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 12 }}>
-                  <Skeleton width="45%" height={20} />
-                  <Skeleton width="25%" height={20} borderRadius={12} />
-                </View>
-                <Skeleton width="60%" height={14} style={{ marginBottom: 10 }} />
-                <Skeleton width="100%" height={60} />
-              </View>
-            ))}
-          </View>
-        ) : vehicles.length === 0 ? (
-          <EmptyState
-            icon="car-sport-outline"
-            title="Your Garage is Empty"
-            description="Add your electric vehicle to automatically filter compatible charging stations in Lahore, Karachi, and Islamabad."
-            actionLabel="Add Your First EV"
-            onAction={handleOpenAdd}
-          />
-        ) : (
-          vehicles.map((v) => (
-            <View key={v.id} style={styles.vehicleCard}>
-              <View style={styles.cardTop}>
-                <View style={styles.vehicleTitleArea}>
-                  <Text style={styles.vehicleName}>
-                    {v.make} {v.model}
-                  </Text>
-                  <View style={styles.plateTag}>
-                    <Text style={styles.plateText}>{v.plateNumber}</Text>
-                  </View>
-                </View>
-
-                <View style={styles.topActions}>
-                  {v.isDefault ? (
-                    <View style={styles.defaultBadge}>
-                      <Text style={styles.defaultText}>PRIMARY</Text>
-                    </View>
-                  ) : (
-                    <TouchableOpacity
-                      style={styles.setDefaultBtn}
-                      onPress={() => onSetDefault(v.id)}
-                      accessibilityRole="button"
-                    >
-                      <Text style={styles.setDefaultText}>Set Primary</Text>
-                    </TouchableOpacity>
-                  )}
-
-                  <TouchableOpacity
-                    style={styles.iconActionBtn}
-                    onPress={() => handleOpenEdit(v)}
-                    accessibilityRole="button"
-                    accessibilityLabel="Edit vehicle"
-                  >
-                    <Ionicons name="pencil" size={16} color={THEME.colors.textMuted} />
-                  </TouchableOpacity>
-
-                  {vehicles.length > 1 && (
-                    <TouchableOpacity
-                      style={styles.iconActionBtn}
-                      onPress={() => handleDelete(v)}
-                      accessibilityRole="button"
-                      accessibilityLabel="Delete vehicle"
-                    >
-                      <Ionicons name="trash-outline" size={16} color={THEME.colors.error} />
-                    </TouchableOpacity>
-                  )}
-                </View>
-              </View>
-
-              {/* Spec Badges */}
-              <View style={styles.specsRow}>
-                <View style={styles.specBox}>
-                  <Ionicons name="battery-full" size={16} color="#059669" />
-                  <Text style={styles.specVal}>{v.batteryKwh} kWh</Text>
-                  <Text style={styles.specLbl}>Capacity</Text>
-                </View>
-                <View style={styles.specBox}>
-                  <Ionicons name="flash-outline" size={16} color="#0284c7" />
-                  <Text style={styles.specVal}>{v.connectorType}</Text>
-                  <Text style={styles.specLbl}>Port Type</Text>
-                </View>
-                <View style={styles.specBox}>
-                  <Ionicons name="speedometer-outline" size={16} color="#d97706" />
-                  <Text style={styles.specVal}>~{v.estimatedRangeKm} km</Text>
-                  <Text style={styles.specLbl}>Est. Range</Text>
-                </View>
-              </View>
-            </View>
-          ))
-        )}
-      </ScrollView>
-
-      {/* Add / Edit Vehicle Modal */}
-      <Modal visible={modalVisible} animationType="slide" transparent>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>
-                {editingVehicleId ? 'Edit Vehicle Profile' : 'Add Electric Vehicle'}
-              </Text>
-              <TouchableOpacity onPress={() => setModalVisible(false)} style={styles.modalCloseBtn}>
-                <Ionicons name="close" size={24} color="#6b7280" />
-              </TouchableOpacity>
-            </View>
-
-            <ScrollView style={styles.formScroll} showsVerticalScrollIndicator={false}>
-              {/* Popular Presets */}
-              {!editingVehicleId && (
-                <>
-                  <Text style={styles.inputLabel}>QUICK PRESETS (PAKISTAN EV CATALOG)</Text>
-                  <ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    contentContainerStyle={styles.presetsRow}
-                  >
-                    {popularModels.map((p) => (
-                      <TouchableOpacity
-                        key={p.model}
-                        style={styles.presetChip}
-                        onPress={() => handleApplyPreset(p)}
-                      >
-                        <Text style={styles.presetText}>
-                          {p.make} {p.model}
-                        </Text>
-                      </TouchableOpacity>
-                    ))}
-                  </ScrollView>
-                </>
-              )}
-
-              <Text style={styles.inputLabel}>MANUFACTURER / MAKE</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="e.g. BYD, Deepal, MG, Tesla"
-                placeholderTextColor="#9ca3af"
-                value={make}
-                onChangeText={setMake}
-              />
-
-              <Text style={styles.inputLabel}>VEHICLE MODEL</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="e.g. Atto 3, S07, 4 EV, Model Y"
-                placeholderTextColor="#9ca3af"
-                value={model}
-                onChangeText={setModel}
-              />
-
-              <Text style={styles.inputLabel}>BATTERY CAPACITY (KWH)</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="e.g. 60.5"
-                keyboardType="numeric"
-                placeholderTextColor="#9ca3af"
-                value={batteryKwh}
-                onChangeText={setBatteryKwh}
-              />
-
-              <Text style={styles.inputLabel}>REGISTRATION NUMBER</Text>
-              <TextInput
-                style={styles.input}
-                placeholder="e.g. LEA-24-9102"
-                placeholderTextColor="#9ca3af"
-                value={plateNumber}
-                onChangeText={setPlateNumber}
-                autoCapitalize="characters"
-              />
-
-              <Text style={styles.inputLabel}>CHARGING CONNECTOR PORT</Text>
-              <View style={styles.connectorOptions}>
-                {(['CCS 2', 'Type 2', 'GB/T', 'CHAdeMO'] as const).map((type) => (
-                  <TouchableOpacity
-                    key={type}
-                    style={[styles.typeButton, connectorType === type && styles.activeTypeBtn]}
-                    onPress={() => setConnectorType(type)}
-                  >
-                    <Text
-                      style={[styles.typeText, connectorType === type && styles.activeTypeText]}
-                    >
-                      {type}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-
-              <TouchableOpacity style={styles.saveBtn} onPress={handleSaveVehicle}>
-                <Text style={styles.saveBtnText}>
-                  {editingVehicleId ? 'Update Vehicle' : 'Save to Garage'}
-                </Text>
-              </TouchableOpacity>
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
-    </View>
+    <Screen header={<AppHeader title="Garage" />} refreshing={isRefreshing} onRefresh={onRefresh}>
+      {content}
+      <VehicleFormSheet
+        visible={sheetOpen}
+        vehicle={editing}
+        isFirst={vehicles.length === 0}
+        saving={saving}
+        onClose={() => setSheetOpen(false)}
+        onSubmit={handleSubmit}
+      />
+    </Screen>
   );
 };
 
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#f9fafb',
-  },
-  headerRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    backgroundColor: '#ffffff',
-    borderBottomWidth: 1,
-    borderBottomColor: '#e5e7eb',
-  },
-  heading: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: '#111827',
-  },
-  subheading: {
-    fontSize: 12,
-    color: '#6b7280',
-    marginTop: 2,
-  },
-  addBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-    backgroundColor: '#059669',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 10,
-    minHeight: 44,
-  },
-  addBtnText: {
-    color: '#ffffff',
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  list: {
-    flex: 1,
-  },
-  listContent: {
-    padding: 16,
-    gap: 14,
-  },
-  vehicleCard: {
-    backgroundColor: '#ffffff',
-    borderRadius: 16,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: '#e5e7eb',
-    elevation: 2,
-  },
-  cardTop: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-  },
-  vehicleTitleArea: {
-    gap: 4,
-  },
-  vehicleName: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: '#111827',
-  },
-  plateTag: {
-    backgroundColor: '#f3f4f6',
+function VehicleCard({
+  vehicle: v,
+  busy,
+  canDelete,
+  onEdit,
+  onDelete,
+  onSetDefault,
+}: {
+  vehicle: EVVehicle;
+  busy: boolean;
+  canDelete: boolean;
+  onEdit: () => void;
+  onDelete: () => void;
+  onSetDefault: () => void;
+}) {
+  const styles = useStyles();
+  return (
+    <Card variant="elevated">
+      <Stack gap="lg">
+        <Row gap="md" align="flex-start">
+          <IconTile icon="car-sport-outline" tone={v.isDefault ? 'primary' : 'neutral'} />
+          <Stack flex={1} gap="xs">
+            <Text variant="title3" numberOfLines={2}>
+              {v.make} {v.model}
+            </Text>
+            <View style={styles.plate} accessibilityLabel={`Registration ${v.plateNumber}`}>
+              <Text variant="label" tabular style={styles.plateText}>
+                {v.plateNumber}
+              </Text>
+            </View>
+          </Stack>
+          {v.isDefault ? <Badge label="Default" icon="checkmark-circle" tone="primary" /> : null}
+        </Row>
+
+        <Row gap="sm" align="stretch">
+          <Spec icon="battery-full-outline" label="Battery" value={`${v.batteryKwh} kWh`} />
+          <Spec icon="flash-outline" label="Port" value={v.connectorType === '3-Pin UK/PK' ? '3-pin' : v.connectorType} />
+          <Spec icon="speedometer-outline" label="Range" value={`~${v.estimatedRangeKm} km`} />
+        </Row>
+
+        <Divider />
+
+        <Row gap="sm">
+          {v.isDefault ? (
+            <Text variant="footnote" tone="secondary" style={styles.flex}>
+              Used for new bookings
+            </Text>
+          ) : (
+            <View style={styles.flex}>
+              <Button title="Make default" variant="ghost" size="sm" onPress={onSetDefault} loading={busy} style={styles.ghostStart} />
+            </View>
+          )}
+          <IconButton icon="create-outline" accessibilityLabel={`Edit ${v.make} ${v.model}`} variant="tonal" size={40} onPress={onEdit} />
+          {canDelete ? (
+            <IconButton
+              icon="trash-outline"
+              tone="danger"
+              accessibilityLabel={`Remove ${v.make} ${v.model}`}
+              variant="tonal"
+              size={40}
+              onPress={onDelete}
+              disabled={busy}
+            />
+          ) : null}
+        </Row>
+      </Stack>
+    </Card>
+  );
+}
+
+function Spec({ icon, label, value }: { icon: IconName; label: string; value: string }) {
+  const styles = useStyles();
+  return (
+    <View style={styles.spec} accessible accessibilityLabel={`${label} ${value}`}>
+      <Icon name={icon} size="sm" tone="secondary" />
+      <Text variant="subhead" weight="semibold" tabular numberOfLines={1}>
+        {value}
+      </Text>
+      <Text variant="caption" tone="secondary">
+        {label}
+      </Text>
+    </View>
+  );
+}
+
+function VehicleSkeleton() {
+  return (
+    <Card variant="elevated">
+      <Stack gap="lg">
+        <Row gap="md">
+          <Skeleton width={44} height={44} radius={12} />
+          <Stack flex={1} gap="sm">
+            <Skeleton width="60%" height={18} />
+            <Skeleton width={110} height={24} radius={6} />
+          </Stack>
+        </Row>
+        <Row gap="sm">
+          <Skeleton height={72} radius={12} style={{ flex: 1 }} />
+          <Skeleton height={72} radius={12} style={{ flex: 1 }} />
+          <Skeleton height={72} radius={12} style={{ flex: 1 }} />
+        </Row>
+      </Stack>
+    </Card>
+  );
+}
+
+const useStyles = makeStyles((t) => ({
+  flex: { flex: 1 },
+  plate: {
     alignSelf: 'flex-start',
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 6,
+    paddingHorizontal: t.space.sm,
+    paddingVertical: t.space.xxs,
+    borderRadius: t.radius.xs,
     borderWidth: 1,
-    borderColor: '#e5e7eb',
+    borderColor: t.colors.borderStrong,
+    backgroundColor: t.colors.surfaceMuted,
   },
-  plateText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#374151',
-    letterSpacing: 1,
-  },
-  topActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  defaultBadge: {
-    backgroundColor: '#ecfdf5',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 8,
-  },
-  defaultText: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: '#059669',
-  },
-  setDefaultBtn: {
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    minHeight: 36,
-    justifyContent: 'center',
-  },
-  setDefaultText: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: '#6b7280',
-  },
-  iconActionBtn: {
-    padding: 6,
-    minHeight: 36,
-    minWidth: 36,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  specsRow: {
-    flexDirection: 'row',
-    backgroundColor: '#f9fafb',
-    borderRadius: 12,
-    padding: 12,
-    marginTop: 14,
-    justifyContent: 'space-around',
-  },
-  specBox: {
-    alignItems: 'center',
-    gap: 2,
-  },
-  specVal: {
-    fontSize: 13,
-    fontWeight: '800',
-    color: '#111827',
-    marginTop: 4,
-  },
-  specLbl: {
-    fontSize: 10,
-    color: '#9ca3af',
-  },
-  modalOverlay: {
+  plateText: { letterSpacing: 1 },
+  spec: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    justifyContent: 'flex-end',
+    gap: t.space.xxs,
+    padding: t.space.md,
+    borderRadius: t.radius.md,
+    backgroundColor: t.colors.surfaceMuted,
   },
-  modalContent: {
-    backgroundColor: '#ffffff',
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
-    padding: 20,
-    maxHeight: '90%',
-  },
-  modalHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  modalTitle: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: '#111827',
-  },
-  modalCloseBtn: {
-    padding: 6,
-    minHeight: 44,
-    minWidth: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  formScroll: {
-    gap: 12,
-  },
-  presetsRow: {
-    gap: 8,
-    marginVertical: 6,
-  },
-  presetChip: {
-    backgroundColor: '#ecfdf5',
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: '#a7f3d0',
-  },
-  presetText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#065f46',
-  },
-  inputLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#6b7280',
-    marginTop: 8,
-    marginBottom: 4,
-  },
-  input: {
-    backgroundColor: '#f9fafb',
-    borderWidth: 1,
-    borderColor: '#e5e7eb',
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    fontSize: 14,
-    color: '#111827',
-    minHeight: 44,
-  },
-  connectorOptions: {
-    flexDirection: 'row',
-    gap: 8,
-    marginTop: 4,
-    marginBottom: 16,
-  },
-  typeButton: {
-    flex: 1,
-    paddingVertical: 10,
-    alignItems: 'center',
-    borderRadius: 10,
-    backgroundColor: '#f3f4f6',
-    borderWidth: 1,
-    borderColor: '#e5e7eb',
-    minHeight: 44,
-    justifyContent: 'center',
-  },
-  activeTypeBtn: {
-    backgroundColor: '#ecfdf5',
-    borderColor: '#059669',
-  },
-  typeText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#4b5563',
-  },
-  activeTypeText: {
-    color: '#059669',
-    fontWeight: '700',
-  },
-  saveBtn: {
-    backgroundColor: '#059669',
-    paddingVertical: 14,
-    borderRadius: 12,
-    alignItems: 'center',
-    marginTop: 10,
-    marginBottom: 30,
-    minHeight: 48,
-    justifyContent: 'center',
-  },
-  saveBtnText: {
-    color: '#ffffff',
-    fontSize: 15,
-    fontWeight: '700',
-  },
-});
+  ghostStart: { alignSelf: 'flex-start', paddingHorizontal: t.space.sm },
+}));

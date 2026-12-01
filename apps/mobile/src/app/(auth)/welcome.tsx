@@ -1,312 +1,139 @@
-import React, { useState, useRef } from 'react';
-import {
-  View,
-  Text,
-  StyleSheet,
-  SafeAreaView,
-  useWindowDimensions,
-  TouchableOpacity,
-  Animated,
-  PanResponder,
-} from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Animated, Easing, PanResponder, Platform, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
-import { THEME } from '@/theme';
-import { Button } from '@/components/ui';
 import { useTranslation } from '@/locales/i18n';
+import { Button, Icon, Screen, Stack, Text, TopBar, badgeColors, makeStyles, useReducedMotion, useTheme, type BadgeTone, type IconName } from '@/ui';
+import { PageDots } from '@/features/auth/PageDots';
 
 interface Slide {
-  id: number;
-  icon: keyof typeof Ionicons.glyphMap;
-  iconColor: string;
-  badge: string;
-  badgeColor: string;
+  icon: IconName;
+  tone: BadgeTone;
+  eyebrow: string;
   titleKey: string;
   subKey: string;
-  tag: string;
 }
 
 const SLIDES: Slide[] = [
-  {
-    id: 0,
-    icon: 'map',
-    iconColor: THEME.colors.primary,
-    badge: 'M-2 Corridor Online',
-    badgeColor: THEME.colors.primaryMint,
-    titleKey: 'auth.welcomeTitle1',
-    subKey: 'auth.welcomeSub1',
-    tag: 'Lahore • Islamabad • Bhera • Sukheke • Karachi',
-  },
-  {
-    id: 1,
-    icon: 'sunny',
-    iconColor: THEME.colors.solarAmber,
-    badge: 'Save 80% vs Petrol',
-    badgeColor: THEME.colors.solarAmberBg,
-    titleKey: 'auth.welcomeTitle2',
-    subKey: 'auth.welcomeSub2',
-    tag: 'LESCO • K-Electric • IESCO Net-Metered Hosts',
-  },
-  {
-    id: 2,
-    icon: 'wallet',
-    iconColor: THEME.colors.primaryDark,
-    badge: 'Instant Raast Settlement',
-    badgeColor: THEME.colors.primaryMint,
-    titleKey: 'auth.welcomeTitle3',
-    subKey: 'auth.welcomeSub3',
-    tag: 'Earn ₨ 35,000 - 65,000+ / month',
-  },
+  { icon: 'navigate-outline', tone: 'primary', eyebrow: 'For drivers', titleKey: 'auth.welcomeTitle1', subKey: 'auth.welcomeSub1' },
+  { icon: 'sunny-outline', tone: 'solar', eyebrow: 'Clean energy', titleKey: 'auth.welcomeTitle2', subKey: 'auth.welcomeSub2' },
+  { icon: 'wallet-outline', tone: 'success', eyebrow: 'For hosts', titleKey: 'auth.welcomeTitle3', subKey: 'auth.welcomeSub3' },
 ];
+
+const SWIPE_DISTANCE = 48;
 
 export default function WelcomeScreen() {
   const router = useRouter();
-  const { width } = useWindowDimensions();
   const { t } = useTranslation();
-  const isTablet = width >= 768;
+  const theme = useTheme();
+  const styles = useStyles();
+  const reduced = useReducedMotion();
 
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const slideAnim = useRef(new Animated.Value(0)).current;
+  // Which slide is showing, and which way the last move went (for the slide-in direction).
+  const [{ index, direction }, setPage] = useState({ index: 0, direction: 1 });
+  const anim = useState(() => new Animated.Value(1))[0];
+  const slide = SLIDES[index]!;
+  const isLast = index === SLIDES.length - 1;
+  const { bg, fg } = badgeColors(theme, slide.tone);
 
-  const handleNext = () => {
-    if (currentIndex < SLIDES.length - 1) {
-      setCurrentIndex((prev) => prev + 1);
-    } else {
-      router.push('/(auth)/login');
+  const goToLogin = () => router.push('/(auth)/login');
+
+  // Move one slide forward (1) or back (-1). It only uses the state setter, so the swipe
+  // responder below, which is created once, can call it safely.
+  const step = (delta: 1 | -1) =>
+    setPage((page) => {
+      const next = page.index + delta;
+      return next < 0 || next >= SLIDES.length ? page : { index: next, direction: delta };
+    });
+
+  const [pan] = useState(() =>
+    PanResponder.create({
+      onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 16 && Math.abs(g.dx) > Math.abs(g.dy) * 1.5,
+      onPanResponderRelease: (_, g) => {
+        if (g.dx <= -SWIPE_DISTANCE) step(1);
+        else if (g.dx >= SWIPE_DISTANCE) step(-1);
+      },
+    })
+  );
+
+  useEffect(() => {
+    if (reduced) {
+      anim.setValue(1);
+      return;
     }
-  };
+    anim.setValue(0);
+    Animated.timing(anim, {
+      toValue: 1,
+      duration: theme.motion.base,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: Platform.OS !== 'web',
+    }).start();
+  }, [index, anim, reduced, theme.motion.base]);
 
-  const handleSkip = () => {
-    router.push('/(auth)/login');
+  const slideStyle = {
+    opacity: anim,
+    transform: [{ translateX: anim.interpolate({ inputRange: [0, 1], outputRange: [24 * direction, 0] }) }],
   };
-
-  const currentSlide = SLIDES[currentIndex];
-  const isLast = currentIndex === SLIDES.length - 1;
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <View style={[styles.container, isTablet && styles.containerTablet]}>
-        {/* Top Header */}
-        <View style={styles.topBar}>
-          <TouchableOpacity
-            style={styles.navButton}
-            onPress={() => {
-              if (currentIndex > 0) {
-                setCurrentIndex((prev) => prev - 1);
-              } else {
-                router.back();
-              }
-            }}
-            accessibilityLabel="Go back"
-            accessibilityRole="button"
-          >
-            <Ionicons name="arrow-back" size={24} color={THEME.colors.textPrimary} />
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.skipButton}
-            onPress={handleSkip}
-            accessibilityLabel="Skip walkthrough"
-            accessibilityRole="button"
-          >
-            <Text style={styles.skipText}>{t('common.skip') || 'Skip'}</Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* Carousel Visual Center */}
-        <View style={styles.carouselCenter}>
-          {/* Hero Icon Graphic */}
-          <View style={styles.iconCircleOuter}>
-            <View
-              style={[
-                styles.iconCircleInner,
-                { backgroundColor: currentSlide.badgeColor },
-              ]}
-            >
-              <Ionicons
-                name={currentSlide.icon}
-                size={54}
-                color={currentSlide.iconColor}
-              />
-            </View>
-          </View>
-
-          {/* Badge */}
-          <View style={styles.badgePill}>
-            <Text style={styles.badgeText}>{currentSlide.badge}</Text>
-          </View>
-
-          {/* Title & Description */}
-          <Text style={styles.slideTitle}>{t(currentSlide.titleKey)}</Text>
-          <Text style={styles.slideDescription}>{t(currentSlide.subKey)}</Text>
-
-          {/* Extra Pakistan context tag */}
-          <View style={styles.locationTag}>
-            <Ionicons name="location" size={14} color={THEME.colors.primary} />
-            <Text style={styles.locationTagText}>{currentSlide.tag}</Text>
-          </View>
-        </View>
-
-        {/* Pagination & Footer Controls */}
-        <View style={styles.footerSection}>
-          {/* Dot Indicators */}
-          <View style={styles.dotsRow}>
-            {SLIDES.map((_, idx) => (
-              <TouchableOpacity
-                key={idx}
-                onPress={() => setCurrentIndex(idx)}
-                style={[
-                  styles.dot,
-                  idx === currentIndex ? styles.dotActive : styles.dotInactive,
-                ]}
-                accessibilityLabel={`Go to slide ${idx + 1}`}
-                accessibilityRole="button"
-              />
-            ))}
-          </View>
-
-          {/* Primary Action Button */}
+    <Screen
+      header={
+        <TopBar
+          back={() => (index > 0 ? step(-1) : router.canGoBack() ? router.back() : router.replace('/(auth)/splash'))}
+          actions={!isLast ? <Button title="Skip" variant="ghost" size="sm" onPress={goToLogin} accessibilityLabel="Skip introduction" /> : null}
+        />
+      }
+      contentStyle={styles.content}
+      footer={
+        <>
+          <PageDots count={SLIDES.length} index={index} />
           <Button
-            title={isLast ? t('auth.getStarted') : (t('common.next') || 'Next')}
-            variant="primary"
+            title={isLast ? t('auth.getStarted') : 'Next'}
             size="lg"
             fullWidth
-            onPress={handleNext}
+            iconRight="arrow-forward"
+            onPress={isLast ? goToLogin : () => step(1)}
           />
+        </>
+      }
+    >
+      <Animated.View {...pan.panHandlers} style={[styles.slide, slideStyle]}>
+        <View style={styles.art} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          <View style={[styles.halo, { backgroundColor: bg }]}>
+            <View style={styles.disc}>
+              <Icon name={slide.icon} size={56} color={fg} />
+            </View>
+          </View>
         </View>
-      </View>
-    </SafeAreaView>
+
+        <Stack gap="md" align="center" accessibilityLiveRegion="polite">
+          <Text variant="overline" style={{ color: fg }}>
+            {slide.eyebrow}
+          </Text>
+          <Text variant="title1" align="center" accessibilityRole="header">
+            {t(slide.titleKey)}
+          </Text>
+          <Text variant="body" tone="secondary" align="center" style={styles.body}>
+            {t(slide.subKey)}
+          </Text>
+        </Stack>
+      </Animated.View>
+    </Screen>
   );
 }
 
-const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: THEME.colors.surface,
-  },
-  container: {
-    flex: 1,
-    width: '100%',
-    paddingHorizontal: 24,
-    justifyContent: 'space-between',
-    paddingVertical: 16,
-  },
-  containerTablet: {
-    maxWidth: 480,
-    alignSelf: 'center',
-  },
-  topBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    height: 48,
-  },
-  navButton: {
-    width: 44,
-    height: 44,
-    justifyContent: 'center',
-  },
-  skipButton: {
-    minHeight: 44,
-    minWidth: 44,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 12,
-  },
-  skipText: {
-    fontSize: 15,
-    fontWeight: '600',
-    color: THEME.colors.textSecondary,
-  },
-  carouselCenter: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 20,
-  },
-  iconCircleOuter: {
+const useStyles = makeStyles((t) => ({
+  content: { flexGrow: 1, justifyContent: 'center', paddingVertical: t.space.xl },
+  slide: { alignItems: 'center', gap: t.space.huge },
+  art: { alignItems: 'center', justifyContent: 'center' },
+  halo: { width: 200, height: 200, borderRadius: 100, alignItems: 'center', justifyContent: 'center' },
+  disc: {
     width: 128,
     height: 128,
     borderRadius: 64,
-    backgroundColor: THEME.colors.surfaceVariant,
+    backgroundColor: t.colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 24,
+    ...t.elevation(2),
   },
-  iconCircleInner: {
-    width: 100,
-    height: 100,
-    borderRadius: 50,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  badgePill: {
-    backgroundColor: THEME.colors.surfaceVariant,
-    paddingHorizontal: 14,
-    paddingVertical: 6,
-    borderRadius: THEME.radii.full,
-    borderWidth: 1,
-    borderColor: THEME.colors.border,
-    marginBottom: 16,
-  },
-  badgeText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: THEME.colors.primaryDark,
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  slideTitle: {
-    fontSize: 24,
-    fontWeight: '800',
-    color: THEME.colors.textPrimary,
-    textAlign: 'center',
-    marginBottom: 12,
-    lineHeight: 30,
-    paddingHorizontal: 10,
-  },
-  slideDescription: {
-    fontSize: 14,
-    color: THEME.colors.textSecondary,
-    textAlign: 'center',
-    lineHeight: 22,
-    marginBottom: 20,
-    paddingHorizontal: 12,
-  },
-  locationTag: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    backgroundColor: THEME.colors.primaryMint,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: THEME.radii.full,
-  },
-  locationTagText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: THEME.colors.primaryDark,
-  },
-  footerSection: {
-    width: '100%',
-    gap: 20,
-    marginBottom: 16,
-  },
-  dotsRow: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: 8,
-  },
-  dot: {
-    height: 8,
-    borderRadius: 4,
-  },
-  dotActive: {
-    width: 24,
-    backgroundColor: THEME.colors.primary,
-  },
-  dotInactive: {
-    width: 8,
-    backgroundColor: THEME.colors.border,
-  },
-});
+  body: { maxWidth: 440 },
+}));

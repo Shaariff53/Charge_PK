@@ -6,7 +6,7 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "pk.charge.app",
@@ -14,9 +14,6 @@
         "NSCameraUsageDescription": "Charge.pk requires camera access to capture host CNIC, electricity bills, charger hardware nameplates, and vehicle bay inspection photos.",
         "NSLocationWhenInUseUsageDescription": "Charge.pk uses your location to discover nearby EV charging stations across Pakistan and calculate driving distances.",
         "NSPhotoLibraryUsageDescription": "Charge.pk requires photo library access to upload station verification documents and dispute evidence."
-      },
-      "config": {
-        "googleMapsApiKey": "AIzaSy_SAMPLE_KEY_PLACEHOLDER_FOR_RELEASE"
       }
     },
     "android": {
@@ -34,12 +31,7 @@
         "VIBRATE",
         "RECEIVE_BOOT_COMPLETED"
       ],
-      "predictiveBackGestureEnabled": false,
-      "config": {
-        "googleMaps": {
-          "apiKey": "AIzaSy_SAMPLE_KEY_PLACEHOLDER_FOR_RELEASE"
-        }
-      }
+      "predictiveBackGestureEnabled": false
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -59,7 +51,8 @@
           "icon": "./assets/icon.png",
           "color": "#0D5C3A"
         }
-      ]
+      ],
+      "expo-secure-store"
     ],
     "extra": {
       "eas": {

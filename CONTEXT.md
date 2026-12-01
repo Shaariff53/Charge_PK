@@ -7,7 +7,7 @@
 > **Last Verified:** November 24, 2026  
 > **Build Health:** Strict TypeScript Pass (0 errors) | Expo Doctor (20/20 passed) | Production Web Export (40 bundles)
 
-> **Update, November 29, 2026:** the repository is now a monorepo. The app described below lives in `apps/mobile/` (all `src/...` paths are relative to it), the backend has started in `apps/api/`, and shared schemas are in `packages/shared/`. Login (phone OTP, tokens, sessions) and user profile endpoints exist; the app still uses its mock repositories until it is wired to the API.
+> **Update, November 29, 2026:** the repository is now a monorepo. The app described below lives in `apps/mobile/` (all `src/...` paths are relative to it), the backend has started in `apps/api/`, and shared schemas are in `packages/shared/`. Login (phone OTP, tokens, sessions) and user profile endpoints exist, and the app's login uses them when `EXPO_PUBLIC_API_SERVICES` includes `auth`. All other services still use mock repositories.
 
 ---
 
@@ -145,7 +145,9 @@ charge_pk_app/
     │   ├── ErrorBoundary.tsx          # Global crash handler with recovery actions
     │   ├── Header.tsx                 # Standardized top app bar with role indicators
     │   ├── HostDetailModal.tsx        # Host profile and trust score bottom sheet
-    │   ├── InteractiveMap.tsx         # Vector map renderer with interactive pins
+    │   ├── InteractiveMap.tsx         # Phone map: react-native-maps (Apple Maps iOS, Google Maps Android)
+    │   ├── InteractiveMap.web.tsx     # Web map: MapLibre GL + OpenStreetMap tiles (OpenFreeMap)
+    │   ├── map/                       # Shared map types and marker designs (pins, clusters, location dot)
     │   ├── OfflineBanner.tsx          # Network status detection banner
     │   ├── ReceiptModal.tsx           # Printable PDF-style charging receipt
     │   ├── ReportDisputeModal.tsx     # Dispute filing modal with photo upload
@@ -581,15 +583,16 @@ export interface IDisputeRepository {
 ```
 
 ### Step-by-Step Backend Adapter Swap Guide
-To transition from in-memory mocks to a production backend:
-1. Create `src/services/api/` containing HTTP client implementations (e.g. `ApiBookingRepository.ts`, `ApiChargerRepository.ts`, using `fetch` or `axios`).
-2. Implement each interface from `src/services/interfaces/`.
-3. In `src/services/index.ts`, conditionally instantiate the API implementations when `ENV.ENABLE_MOCK_DATA === false`:
+Services move from mocks to the real API one at a time. `auth` is done (`ApiAuthRepository`); follow it for the rest:
+1. Add an implementation in `src/services/api/` (e.g. `ApiBookingRepository.ts`) that calls `apiRequest()` from `src/services/api/httpClient.ts`. Never call `fetch` anywhere else: the client attaches tokens, refreshes them one at a time, and signs the user out if the server ends the session.
+2. Implement the interface from `src/services/interfaces/`, validating responses with the Zod schemas in `@charge-pk/shared`. Ignore any userId/hostId/driverId arguments: the server takes identity from the token.
+3. In `src/services/index.ts`, choose the implementation with `isApiService('<name>')`:
    ```typescript
-   export const bookingRepository: IBookingRepository = ENV.ENABLE_MOCK_DATA
-     ? new MockBookingRepository()
-     : new ApiBookingRepository();
+   export const bookingRepository: IBookingRepository = isApiService('bookings')
+     ? new ApiBookingRepository()
+     : new MockBookingRepository();
    ```
+4. Add the name to `EXPO_PUBLIC_API_SERVICES` to switch it on.
 4. No screen or component code needs to be modified.
 
 ---
@@ -708,8 +711,8 @@ When connecting the frontend to live third-party services:
    - **Mobile Wallets:** JazzCash and EasyPaisa merchant APIs for in-app wallet debits.
    - **Card Rails:** PayFast, 1Link, or Stripe (international cards).
 3. **Maps & Geolocation:**
-   - Switch `MAPS_PROVIDER` from `mock` to `google` or `mapbox`.
-   - Provide Google Maps API keys with Pakistan geocoding and direction polyline support.
+   - The map is real (see section 20, item 1). Release Android builds need `GOOGLE_MAPS_ANDROID_API_KEY` (see `apps/mobile/app.config.js`).
+   - Still to add: address search (geocoding) and driving directions to a booked charger.
 4. **Push Notifications:**
    - Firebase Cloud Messaging (FCM) via `expo-notifications`.
    - Triggers: Booking requests, approvals, 15-minute departure warnings, chat messages, payout releases.
@@ -727,12 +730,13 @@ Client environment variables are declared in `.env.example` and accessed via `sr
 |---|---|---|---|---|
 | `EXPO_PUBLIC_APP_ENV` | String | `development`, `staging`, `production` | `production` | Deployment runtime tier |
 | `EXPO_PUBLIC_API_URL` | String | URL | `https://api.charge.pk/v1` | Production backend API gateway |
-| `EXPO_PUBLIC_ENABLE_MOCK_DATA`| Boolean | `true`, `false` | `false` | Enables in-memory mock repositories |
+| `EXPO_PUBLIC_API_SERVICES` | String | Comma list: `auth`, `chargers`, `bookings`, `vehicles`, `sessions`, `payouts`, `chat`, `disputes` | must include `auth` | Services served by the real API; all others use in-memory mocks. Replaced `EXPO_PUBLIC_ENABLE_MOCK_DATA`, which was never read. |
 | `EXPO_PUBLIC_RAAST_ENABLED` | Boolean | `true`, `false` | `true` | Flags Raast payment option availability |
-| `EXPO_PUBLIC_MAPS_PROVIDER` | String | `google`, `mapbox`, `mock` | `google` | Map engine for native builds |
+| `EXPO_PUBLIC_MAP_STYLE_URL` | String | MapLibre style URL | OpenFreeMap `positron` | Web map style, light theme (phones use Apple/Google Maps) |
+| `EXPO_PUBLIC_MAP_STYLE_URL_DARK` | String | MapLibre style URL | OpenFreeMap `dark` | Web map style, dark theme |
 | `EXPO_PUBLIC_DEFAULT_CITY` | String | City name | `Lahore` | Default GPS centering city |
 | `EXPO_PUBLIC_COMMISSION_RATE` | Number | Float string | `0.12` | Platform commission rate (12%) |
-| `EXPO_PUBLIC_ENABLE_DEV_OTP` | Boolean | `true`, `false` | `false` | Permits test OTP bypass (`123456`) |
+| `EXPO_PUBLIC_ENABLE_DEV_OTP` | Boolean | `true`, `false` | `false` | Permits test OTP bypass (`123456`) for mock login only; the real API never accepts a fixed code |
 
 ### Development OTP Security Gating
 The dev OTP bypass (`123456`) and the "Dev Code: 123456" visual chip in `src/app/(auth)/otp.tsx` are strictly gated by `isDevOtpAllowed()` in `src/config/env.ts`:
@@ -862,9 +866,12 @@ The following items are outside the frontend scope and must be implemented by th
 
 ## 20. Open Decisions
 
-1. **Native Mapping Engine:**
-   - Current: `src/components/InteractiveMap.tsx` provides an SVG/CSS vector map for instant web and Expo Go preview.
-   - Decision: For native production builds, configure Google Maps API keys in `app.json` for `react-native-maps`, or adopt Mapbox Maps SDK.
+1. **Maps (decided):**
+   - Phones: `react-native-maps` in `src/components/InteractiveMap.tsx`. Apple Maps on iOS (free, no key) and Google Maps on Android (Maps SDK for Android). Both work in Expo Go with no setup.
+   - Release Android builds: create a key with only "Maps SDK for Android" enabled, restricted to package `pk.charge.app` and the Play signing SHA-1, and set it as the EAS environment variable `GOOGLE_MAPS_ANDROID_API_KEY` (read by `apps/mobile/app.config.js`). Never commit it.
+   - Web: MapLibre GL (`src/components/InteractiveMap.web.tsx`) with OpenFreeMap's free OpenStreetMap tiles: no key, no usage limits, attribution shown on the map. MapLibre's tile worker is served from our own origin (`apps/mobile/scripts/copy-map-worker.js`, run by `metro.config.js`).
+   - Later, if needed: self-host the tiles (Protomaps / OpenFreeMap on our own storage) by changing `EXPO_PUBLIC_MAP_STYLE_URL`; no code change.
+   - Both engines take the same props and `MapHandle`, so screens never know which one they use.
 2. **Pakistani SMS Provider:**
    - Selection between international SMS gateways (Twilio, Infobip) vs local Pakistani aggregators (Jazz/Telenor/Zong) based on delivery rates and PTA compliance.
 3. **KYC Document Retention Policy:**

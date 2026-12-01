@@ -1,6 +1,5 @@
 import { Booking, BookingStatus } from '@/types';
 import { IBookingRepository, CancelBookingResult } from '../interfaces/BookingRepository';
-import { INITIAL_BOOKINGS } from '@/data/mockData';
 
 export class MockBookingRepository implements IBookingRepository {
   private bookings: Booking[] = [

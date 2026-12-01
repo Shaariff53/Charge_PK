@@ -15,12 +15,12 @@ export function useActiveSession() {
   });
 
   // Background ticker simulation when session is active
+  const sessionId = sessionQuery.data?.id;
+  const sessionStatus = sessionQuery.data?.status;
   useEffect(() => {
-    if (!sessionQuery.data || sessionQuery.data.status !== 'charging') return;
+    if (!sessionId || sessionStatus !== 'charging') return;
 
     const interval = setInterval(async () => {
-      const sessionId = sessionQuery.data?.id;
-      if (!sessionId) return;
       const updated = await sessionRepository.simulateTick(sessionId);
       if (updated) {
         queryClient.setQueryData(['activeSession', userId], updated);
@@ -28,7 +28,7 @@ export function useActiveSession() {
     }, 1500);
 
     return () => clearInterval(interval);
-  }, [sessionQuery.data?.id, sessionQuery.data?.status, queryClient, userId]);
+  }, [sessionId, sessionStatus, queryClient, userId]);
 
   const startSessionMutation = useMutation({
     mutationFn: sessionRepository.startSession.bind(sessionRepository),

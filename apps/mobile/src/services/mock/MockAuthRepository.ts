@@ -7,7 +7,7 @@ import {
 } from '@/types';
 import { IAuthRepository } from '../interfaces/AuthRepository';
 import { validatePakistaniPhone } from '@/utils/phoneValidator';
-import { ENV, isDevOtpAllowed } from '@/config/env';
+import { isDevOtpAllowed } from '@/config/env';
 
 export class MockAuthRepository implements IAuthRepository {
   private users: Map<string, UserProfile> = new Map();
@@ -138,7 +138,8 @@ export class MockAuthRepository implements IAuthRepository {
 
     user.name = data.name.trim();
     user.email = data.email?.trim() || undefined;
-    user.avatar = data.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=160&auto=format&fit=crop';
+    // No stock photo fallback: without an avatar the app shows the user's initials.
+    user.avatar = data.avatar || undefined;
     user.city = data.city || 'Lahore';
 
     this.users.set(user.phone, user);
