@@ -141,7 +141,7 @@ function LiveSession({ session, header, isFinishing, onFinish, onMessageHost, on
 function NoSession({ header, onFindCharger, nextBooking, onOpenNextBooking }: ChargingSessionScreenProps & { header: React.ReactNode }) {
   const steps: { icon: IconName; title: string; text: string }[] = [
     { icon: 'search-outline', title: 'Book a charger', text: 'Pick a charger and a time that suits you.' },
-    { icon: 'checkmark-circle-outline', title: 'Get confirmed', text: 'The host accepts and you get the address and access details.' },
+    { icon: 'checkmark-circle-outline', title: 'Get confirmed', text: 'The host accepts. The exact address and access details appear 2 hours before your slot.' },
     { icon: 'speedometer-outline', title: 'Plug in and enter the meter', text: 'Open the booking, tap Start charging and enter the charger’s kWh reading. Enter it again when you finish.' },
   ];
   return (

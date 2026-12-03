@@ -79,7 +79,12 @@ export const HostProfileScreen: React.FC = () => {
 
   const handleWithdraw = async () => {
     if (!earnings || earnings.availablePaisa <= 0) {
-      toast({ message: 'Nothing to withdraw yet. Earnings arrive here after each completed session.', tone: 'neutral' });
+      toast({
+        message: earnings?.awaitingConfirmationPaisa
+          ? 'Nothing to withdraw yet. Earnings from a session arrive here once its meter readings are confirmed.'
+          : 'Nothing to withdraw yet. Earnings arrive here after each completed session.',
+        tone: 'neutral',
+      });
       return;
     }
     if (!account) {
@@ -153,6 +158,7 @@ export const HostProfileScreen: React.FC = () => {
           ) : (
             <BalanceCard
               available={earnings.availablePaisa}
+              awaiting={earnings.awaitingConfirmationPaisa}
               pending={earnings.pendingPayoutPaisa}
               paid={earnings.paidOutPaisa}
               gross={earnings.grossPaisa}
@@ -290,6 +296,7 @@ ${account.accountTitle}`
 
 function BalanceCard({
   available,
+  awaiting,
   pending,
   paid,
   gross,
@@ -299,6 +306,9 @@ function BalanceCard({
   onWithdraw,
 }: {
   available: number;
+  /** Earnings from sessions whose meter readings are still being checked (or have an open report). */
+  awaiting: number;
+  /** Payouts requested and not yet paid. */
   pending: number;
   paid: number;
   gross: number;
@@ -322,9 +332,16 @@ function BalanceCard({
           <Text variant="display" tabular>
             {formatPaisa(available)}
           </Text>
-          <Text variant="footnote" tone="secondary" tabular>
-            {formatPaisa(pending)} more arrives after sessions in progress finish.
-          </Text>
+          {awaiting > 0 ? (
+            <Text variant="footnote" tone="secondary" tabular>
+              {formatPaisa(awaiting)} more once the meter readings of recent sessions are confirmed.
+            </Text>
+          ) : null}
+          {pending > 0 ? (
+            <Text variant="footnote" tone="secondary" tabular>
+              {formatPaisa(pending)} requested and on its way to you.
+            </Text>
+          ) : null}
         </Stack>
         <Button
           title={`Withdraw to ${destination}`}

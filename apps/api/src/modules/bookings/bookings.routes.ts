@@ -1,13 +1,15 @@
-import { and, asc, count, desc, eq, gt, gte, inArray, isNull, lt, ne, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, lt, ne, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import type { FastifyInstance, FastifyRequest, preHandlerHookHandler } from 'fastify';
 import { z } from 'zod';
 import {
+  ADDRESS_REVEAL_HOURS,
   AvailabilityQuery,
   BookingListQuery,
   COMMISSION_BPS,
   CancelBookingBody,
   CreateBookingBody,
+  INSTANT_BOOK_STRIKES,
   LATE_CANCEL_HOURS,
   MAX_BOOKING_DAYS_AHEAD,
   MessageBody,
@@ -16,7 +18,9 @@ import {
   RejectBookingBody,
   ReviewBody,
   ReviewReplyBody,
+  READINGS_CHECK_HOURS,
   START_EARLY_MINUTES,
+  STRIKE_WINDOW_DAYS,
   connectorFits,
   type AvailabilityDto,
   type BookingDto,
@@ -24,7 +28,7 @@ import {
   type QuoteDto,
 } from '@charge-pk/shared';
 import type { Database } from '../../db/client';
-import { bookingMessages, bookings, chargerBlockedDates, chargers, reviews, users, vehicles, type Booking, type Charger } from '../../db/schema';
+import { bookingMessages, bookings, chargerBlockedDates, chargers, disputes, reviews, users, vehicles, type Booking, type Charger } from '../../db/schema';
 import { AppError, Errors, parse } from '../../lib/errors';
 import { requireAuth } from '../../plugins/authenticate';
 import { writeAudit } from '../audit/audit';
@@ -34,11 +38,10 @@ import { notify, type NewNotification } from '../notifications/notifications';
 import { loadActiveUser } from '../users/access';
 import { toBookingDto, durationMinutes, ratesOf, type BookingRow } from './bookings.dto';
 import { breakdown, estimateKwh, hhmmToMinutes, overstayFee, pakistanDayStart, pakistanParts, refundFor } from './pricing';
+import { METER_SLACK_KWH, hasOpenDispute, plausibleKwh } from './readings';
 
 const IdParams = z.strictObject({ id: z.uuid() });
 const LIVE: Booking['status'][] = ['pending', 'approved', 'active'];
-/** A meter reading more than this far above what the car can take is a typo. */
-const METER_SLACK_KWH = 5;
 
 const driverUser = alias(users, 'driver_user');
 const hostUser = alias(users, 'host_user');
@@ -49,6 +52,8 @@ const fmtTime = (d: Date) => {
   const m = p.minutes % 60;
   return `${p.date} ${String(((h + 11) % 12) + 1)}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`;
 };
+
+const rs = (p: number) => `Rs ${(p / 100).toLocaleString('en-PK', { maximumFractionDigits: 2 })}`;
 
 const isExclusionViolation = (err: unknown) => {
   const e = err as { code?: string; cause?: { code?: string } } | null;
@@ -86,6 +91,7 @@ export async function bookingRoutes(app: FastifyInstance, { db, authenticate }: 
         host: { id: hostUser.id, name: hostUser.name, avatarUrl: hostUser.avatarUrl },
         vehicle: { id: vehicles.id, make: vehicles.make, model: vehicles.model, plateNumber: vehicles.plateNumber, batteryKwh: vehicles.batteryKwh, connector: vehicles.connector },
         review: { rating: reviews.rating, comment: reviews.comment, hostReply: reviews.hostReply },
+        openDispute: sql<boolean>`${hasOpenDispute()}`,
       })
       .from(bookings)
       .innerJoin(chargers, eq(chargers.id, bookings.chargerId))
@@ -193,6 +199,37 @@ export async function bookingRoutes(app: FastifyInstance, { db, authenticate }: 
     return Boolean(clash);
   }
 
+  /**
+   * Accepted bookings the driver cancelled after the address showed, and no-shows, in the last
+   * STRIKE_WINDOW_DAYS. Not counted: ones the driver reported a problem about (the host was not there).
+   * Enough of them and the driver can only send requests, so instant book cannot be used to collect
+   * home addresses.
+   */
+  async function strikes(driverId: string): Promise<number> {
+    const [r] = await db
+      .select({ value: count() })
+      .from(bookings)
+      .where(
+        and(
+          eq(bookings.driverId, driverId),
+          gt(bookings.startAt, new Date(Date.now() - STRIKE_WINDOW_DAYS * 86_400_000)),
+          or(
+            eq(bookings.status, 'no_show'),
+            and(
+              eq(bookings.status, 'cancelled'),
+              eq(bookings.cancelledBy, 'driver'),
+              isNotNull(bookings.decidedAt),
+              sql`${bookings.cancelledAt} >= ${bookings.startAt} - make_interval(hours => ${ADDRESS_REVEAL_HOURS})`
+            )
+          ),
+          sql`not exists (select 1 from ${disputes} where ${disputes.bookingId} = ${bookings.id} and ${disputes.openedBy} = ${bookings.driverId})`
+        )
+      );
+    return r?.value ?? 0;
+  }
+
+  const instantFor = async (charger: Charger, driverId: string) => charger.instantBook && (await strikes(driverId)) < INSTANT_BOOK_STRIKES;
+
   /** Open hours, closed dates and taken times (no booking details), for the date picker. */
   app.get('/v1/chargers/:id/availability', async (req): Promise<AvailabilityDto> => {
     requireAuth(req);
@@ -238,7 +275,7 @@ export async function bookingRoutes(app: FastifyInstance, { db, authenticate }: 
       durationMinutes: body.durationMinutes,
       rates,
       estimate: breakdown({ ...rates, commissionBps: COMMISSION_BPS }, body.durationMinutes, estimateKwh(body.durationMinutes, charger.powerKw, vehicle.batteryKwh)),
-      instantBook: charger.instantBook,
+      instantBook: await instantFor(charger, userId),
     };
   });
 
@@ -254,7 +291,7 @@ export async function bookingRoutes(app: FastifyInstance, { db, authenticate }: 
 
     const kwh = estimateKwh(body.durationMinutes, charger.powerKw, vehicle.batteryKwh);
     const rates = { energyPerKwhPaisa: charger.energyPerKwhPaisa, parkingPerHourPaisa: charger.parkingPerHourPaisa, overstayPerHourPaisa: charger.overstayPerHourPaisa, commissionBps: COMMISSION_BPS };
-    const status = charger.instantBook ? 'approved' : 'pending';
+    const status = (await instantFor(charger, userId)) ? 'approved' : 'pending';
     let created: Booking;
     try {
       const [row] = await db
@@ -322,7 +359,13 @@ export async function bookingRoutes(app: FastifyInstance, { db, authenticate }: 
     const { id } = parse(IdParams, req.params);
     await settleStale();
     const b = await transition(id, eq(bookings.hostId, userId), ['pending'], { status: 'approved', decidedAt: new Date() });
-    await notify(db, { userId: b.driverId, type: 'booking', title: 'Booking accepted', body: `Your booking on ${fmtTime(b.startAt)} is confirmed. The address and access details are now in the booking.`, bookingId: id });
+    await notify(db, {
+      userId: b.driverId,
+      type: 'booking',
+      title: 'Booking accepted',
+      body: `Your booking on ${fmtTime(b.startAt)} is confirmed. The exact address and access details appear in the booking ${ADDRESS_REVEAL_HOURS} hours before it starts.`,
+      bookingId: id,
+    });
     await audit(req, userId, 'booking.approved', id);
     return dto(userId, id);
   });
@@ -350,6 +393,7 @@ export async function bookingRoutes(app: FastifyInstance, { db, authenticate }: 
       status: 'cancelled',
       cancelledBy: by,
       cancelReason: reason,
+      cancelledAt: new Date(),
       refundPaisa: refund.refundPaisa,
     });
     const other = by === 'host' ? b.driverId : b.hostId;
@@ -399,11 +443,16 @@ export async function bookingRoutes(app: FastifyInstance, { db, authenticate }: 
     const now = new Date();
     const minutesLate = Math.max(0, (now.getTime() - current.endAt.getTime()) / 60_000);
     const bill = breakdown(ratesOf(current), durationMinutes(current), energy, minutesLate);
+    // More than the charger can deliver in that time: accepted (the listed power may be low), but
+    // these readings only count once the other person or Charge.pk confirms them.
+    const minutesCharging = (now.getTime() - (current.startedAt ?? current.startAt).getTime()) / 60_000;
+    const unusual = energy > plausibleKwh(row.charger.powerKw, minutesCharging);
     const b = await transition(id, or(eq(bookings.driverId, userId), eq(bookings.hostId, userId)), ['active'], {
       status: 'completed',
       endMeterKwh: meterKwh,
       endedAt: now,
       endedBy: userId,
+      readingsUnusual: unusual,
       energyKwh: bill.energyKwh,
       bayPaisa: bill.bayPaisa,
       energyPaisa: bill.energyPaisa,
@@ -412,12 +461,60 @@ export async function bookingRoutes(app: FastifyInstance, { db, authenticate }: 
       commissionPaisa: bill.commissionPaisa,
       hostPaisa: bill.hostPaisa,
     });
-    const rs = (p: number) => `Rs ${(p / 100).toLocaleString('en-PK', { maximumFractionDigits: 2 })}`;
+    // The other person checks the readings: confirm, or report a problem.
+    const readings = `meter ${current.startMeterKwh} → ${meterKwh} kWh`;
+    const deadline = unusual
+      ? 'They are more than this charger normally delivers in that time, so they count only once confirmed.'
+      : `Without a report they stand after ${READINGS_CHECK_HOURS} hours.`;
+    const driverChecks = userId === b.hostId;
     await notify(db, [
-      { userId: b.driverId, type: 'session', title: 'Charging finished', body: `${bill.energyKwh} kWh delivered. Total ${rs(bill.totalPaisa)}. Rate your session.`, bookingId: id },
-      { userId: b.hostId, type: 'payment', title: 'Session completed', body: `${bill.energyKwh} kWh at ${row.charger.name}. You earn ${rs(bill.hostPaisa)}.`, bookingId: id },
+      {
+        userId: b.driverId,
+        type: 'session',
+        title: driverChecks ? 'Charging finished: check the readings' : 'Charging finished',
+        body: driverChecks
+          ? `The host entered ${bill.energyKwh} kWh (${readings}). Total ${rs(bill.totalPaisa)}. Confirm the readings or report a problem. ${deadline}`
+          : `${bill.energyKwh} kWh delivered. Total ${rs(bill.totalPaisa)}. Rate your session.`,
+        bookingId: id,
+      },
+      {
+        userId: b.hostId,
+        type: 'payment',
+        title: driverChecks ? 'Session completed' : 'Session completed: check the readings',
+        body: driverChecks
+          ? `${bill.energyKwh} kWh at ${row.charger.name}. You earn ${rs(bill.hostPaisa)} once the driver confirms the readings${unusual ? '' : ` (or after ${READINGS_CHECK_HOURS} hours without a report)`}.`
+          : `The driver entered ${bill.energyKwh} kWh (${readings}) at ${row.charger.name}. You earn ${rs(bill.hostPaisa)}. Confirm the readings or report a problem. ${deadline}`,
+        bookingId: id,
+      },
     ]);
-    await audit(req, userId, 'session.finished', id, { energyKwh: bill.energyKwh, totalPaisa: bill.totalPaisa });
+    await audit(req, userId, 'session.finished', id, { energyKwh: bill.energyKwh, totalPaisa: bill.totalPaisa, unusual });
+    return dto(userId, id);
+  });
+
+  /** The person who did not enter the end reading confirms the readings: the host's earnings from them can then be withdrawn. */
+  app.post('/v1/bookings/:id/confirm-readings', async (req) => {
+    const { userId } = requireAuth(req);
+    const { id } = parse(IdParams, req.params);
+    const row = await loadForParty(userId, id);
+    const b = row.booking;
+    if (b.status !== 'completed') throw new AppError(409, 'invalid_state', 'You can confirm the readings once charging has finished.');
+    if (b.endedBy === userId) throw new AppError(409, 'own_reading', 'You entered the end reading, so the other person checks the readings.');
+    const [updated] = await db
+      .update(bookings)
+      .set({ readingsConfirmedAt: new Date(), readingsConfirmedBy: userId })
+      .where(and(eq(bookings.id, id), eq(bookings.status, 'completed'), isNull(bookings.readingsConfirmedAt), ne(bookings.endedBy, userId)))
+      .returning({ id: bookings.id });
+    if (!updated) throw new AppError(409, 'already_confirmed', 'These readings are already confirmed.');
+    if (userId === b.driverId) {
+      await notify(db, {
+        userId: b.hostId,
+        type: 'payment',
+        title: 'Readings confirmed',
+        body: `${displayName(row.driver.name)} confirmed the meter readings. ${rs(b.hostPaisa ?? 0)} from this session ${row.openDispute ? 'can be withdrawn once the reported problem is resolved' : 'is ready to withdraw'}.`,
+        bookingId: id,
+      });
+    }
+    await audit(req, userId, 'session.readings_confirmed', id);
     return dto(userId, id);
   });
 

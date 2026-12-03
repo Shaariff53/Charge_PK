@@ -31,7 +31,7 @@ In development, OTP codes are **not sent by SMS**. They appear in the API log as
 | `npm run db:migrate` | Apply migrations (uses `DATABASE_MIGRATION_URL`) |
 | `npm run keys:generate` | Print a new JWT signing key and OTP secret |
 | `npm run db:seed` | Development only: add demo hosts and 7 live demo chargers |
-| `npm run staff:grant -- <phone> <reviewer\|admin\|none>` | Give or remove Charge.pk staff permission (listing review). Not possible through the API |
+| `npm run staff:grant -- <phone> <reviewer\|admin\|none>` | Give or remove Charge.pk staff permission. Reviewers handle listings, disputes, reports and support; admins also payouts and accounts. Not possible through the API |
 
 ## Endpoints so far
 
@@ -60,17 +60,28 @@ In development, OTP codes are **not sent by SMS**. They appear in the API log as
 | POST / GET | `/v1/files`, `/v1/files/:id` | Bearer | Upload an image (body is the JPEG/PNG/WebP itself, `?purpose=`); listing photos and avatars are served by id, documents only to their owner and staff |
 | GET / POST / PATCH / DELETE | `/v1/vehicles`, `/v1/vehicles/:id`, `.../default` | Bearer | Your cars (one default) |
 | POST | `/v1/bookings/quote` | Bearer | Price of a slot, checked against hours, closed dates and other bookings |
-| POST / GET | `/v1/bookings`, `/v1/bookings/:id` | Bearer | Book (instant or request); your bookings as `?role=driver` or `host`. The address unlocks once accepted |
+| POST / GET | `/v1/bookings`, `/v1/bookings/:id` | Bearer | Book (instant or request); your bookings as `?role=driver` or `host`. The driver gets the exact address 2 hours before an accepted booking starts (`accessFrom` says when). Drivers with 3 late cancellations or no-shows in 30 days can only send requests |
 | POST | `/v1/bookings/:id/approve`, `/reject`, `/cancel` | Bearer | Host decides; either side cancels (driver refund rule: 100% until 2 h before, then 50%) |
 | POST | `/v1/bookings/:id/start`, `/finish` | Bearer | Charging session: start and end meter readings (kWh); `finish` produces the final bill |
+| POST | `/v1/bookings/:id/confirm-readings` | Bearer | The side that did not enter the end reading confirms the readings. Without a report they stand after 24 hours, except readings above what the charger can deliver in that time, which need a confirmation |
 | GET | `/v1/sessions/active` | Bearer | The driver's session in progress |
 | POST | `/v1/bookings/:id/review`, `/v1/reviews/:id/reply` | Bearer | Driver rates a completed booking; the host replies once |
 | GET / POST | `/v1/bookings/:id/messages`, `.../messages/read` | Bearer | Chat between the booking's driver and host |
 | GET / POST | `/v1/disputes` | Bearer | Report a problem with a booking |
 | POST | `/v1/support/requests` | Bearer | Message support (including account deletion) |
 | GET / POST | `/v1/notifications`, `/v1/notifications/read` | Bearer | In-app notifications |
-| GET | `/v1/host/earnings` | Bearer, host | Earnings from completed sessions, payout account (masked) and payouts |
+| GET | `/v1/host/earnings` | Bearer, host | Earnings from completed sessions, payout account (masked) and payouts. Only settled sessions (readings confirmed, no open report) can be withdrawn; the rest is `awaitingConfirmationPaisa` |
 | PUT / POST | `/v1/host/payout-account`, `/v1/host/payouts` | Bearer, host | Set where payouts go (encrypted at rest); request a payout |
+| GET | `/v1/admin/summary` | Bearer, staff | Who you are and how many items wait in each queue |
+| GET / POST | `/v1/admin/disputes`, `/v1/admin/disputes/:id` | Bearer, staff | Dispute queue (`?status=open`), with the booking and both people; look into, resolve or reject (a note goes to whoever opened it) |
+| POST | `/v1/admin/bookings/:id/readings` | Bearer, admin | Confirm or correct a finished session's meter readings (with a note to both sides); the bill is worked out again. Not for bookings you are part of |
+| GET / POST | `/v1/admin/listing-reports`, `.../:id` | Bearer, staff | Listing reports; close with a note to the reporter |
+| GET / POST | `/v1/admin/support-requests`, `.../:id` | Bearer, staff | Support requests; the reply reaches the user as a notification |
+| GET | `/v1/admin/users?q=`, `/v1/admin/users/:id` | Bearer, staff | Find accounts by phone (any format) or name; one account with activity counts |
+| GET / POST | `/v1/admin/payouts`, `/v1/admin/payouts/:id` | Bearer, admin | Payout queue; mark sending, paid (with the transaction reference) or rejected (back to the host's balance) |
+| GET | `/v1/admin/payouts/:id/destination` | Bearer, admin | The full account number to send money to. Every view is audited |
+| POST | `/v1/admin/users/:id/status` | Bearer, admin | Suspend (signs out everywhere, hides listings) or reactivate. Not for staff accounts |
+| POST | `/v1/admin/users/:id/delete` | Bearer, admin | Delete an account on request (type the phone number to confirm). Removes personal data, cancels upcoming bookings, keeps past bookings without the name; the number can sign up again |
 
 Try them by hand with [requests.http](requests.http) (VS Code REST Client).
 

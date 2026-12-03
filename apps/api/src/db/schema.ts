@@ -54,8 +54,12 @@ export const users = pgTable(
   'users',
   {
     id: uuid('id').primaryKey().defaultRandom(),
-    /** E.164, always +92 followed by 10 digits. */
-    phone: varchar('phone', { length: 16 }).notNull().unique(),
+    /**
+     * E.164, always +92 followed by 10 digits. Unique among accounts that are not deleted
+     * (users_phone_live_uq): a deleted account is kept for booking history, and its number
+     * can sign up again as a new account.
+     */
+    phone: varchar('phone', { length: 16 }).notNull(),
     name: varchar('name', { length: 80 }).notNull().default(''),
     email: varchar('email', { length: 254 }),
     city: varchar('city', { length: 60 }),
@@ -72,6 +76,7 @@ export const users = pgTable(
     ...timestamps,
   },
   (t) => [
+    uniqueIndex('users_phone_live_uq').on(t.phone).where(sql`${t.status} <> 'deleted'`),
     check('users_phone_e164', sql`${t.phone} ~ '^\\+923[0-9]{9}$'`),
     check('users_active_role_in_roles', sql`${t.activeRole} = ANY(${t.roles})`),
     check('users_roles_not_empty', sql`cardinality(${t.roles}) between 1 and 2`),
@@ -376,6 +381,11 @@ export const bookings = pgTable(
     startedBy: uuid('started_by').references(() => users.id),
     endedBy: uuid('ended_by').references(() => users.id),
     energyKwh: doublePrecision('energy_kwh'),
+    /** More energy than the charger could deliver between the readings: these readings never stand automatically. */
+    readingsUnusual: boolean('readings_unusual').notNull().default(false),
+    /** Set when the other side (or a Charge.pk admin) confirms the readings. */
+    readingsConfirmedAt: timestamp('readings_confirmed_at', { withTimezone: true }),
+    readingsConfirmedBy: uuid('readings_confirmed_by').references(() => users.id),
     bayPaisa: integer('bay_paisa'),
     energyPaisa: integer('energy_paisa'),
     overstayPaisa: integer('overstay_paisa'),
@@ -388,6 +398,7 @@ export const bookings = pgTable(
     rejectReason: varchar('reject_reason', { length: 500 }),
     cancelledBy: bookingParty('cancelled_by'),
     cancelReason: varchar('cancel_reason', { length: 500 }),
+    cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
     refundPaisa: integer('refund_paisa'),
     ...timestamps,
   },

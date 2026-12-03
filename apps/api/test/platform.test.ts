@@ -21,7 +21,7 @@ describe('health', () => {
 
 describe('responses leak nothing internal', () => {
   it('answers unknown routes with a JSON 404 and a request id', async () => {
-    const res = await ctx.app.inject({ method: 'GET', url: '/v1/admin/users' });
+    const res = await ctx.app.inject({ method: 'GET', url: '/v1/no-such-route' });
     expect(res.statusCode).toBe(404);
     expect(res.json().error.requestId).toBe(res.headers['x-request-id']);
   });

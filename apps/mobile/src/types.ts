@@ -4,6 +4,8 @@
  * All timestamps represented as ISO-8601 strings.
  */
 
+import type { ReadingsCheckDto } from '@charge-pk/shared';
+
 export type UserRole = 'driver' | 'host';
 
 export type ChargerConnectorType = 'Type 2' | 'CCS 2' | 'CHAdeMO' | '3-Pin UK/PK' | 'GB/T';
@@ -297,7 +299,11 @@ export interface Booking {
   isFinal?: boolean;
   parkingPerHourPaisa?: number;
   overstayPerHourPaisa?: number;
-  meter?: { startKwh: number | null; endKwh: number | null; startedAt: string | null; endedAt: string | null };
+  meter?: { startKwh: number | null; endKwh: number | null; startedAt: string | null; endedAt: string | null; startedBy?: UserRole | null; endedBy?: UserRole | null };
+  /** For the driver while the exact address is hidden: when it appears (2 hours before the start, once accepted). */
+  accessFrom?: string;
+  /** After charging: the other person checks the meter readings; the host is paid once they are confirmed. */
+  readingsCheck?: ReadingsCheckDto | null;
   /** Online payments are not live yet: no money has been taken. */
   paymentStatus?: 'not_charged';
   unreadMessages?: number;

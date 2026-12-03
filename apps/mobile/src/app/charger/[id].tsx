@@ -114,6 +114,7 @@ export default function ChargerDetailRoute() {
   const handleConfirmBooking = async (input: BookingSlot & { paymentMethod: PaymentMethodType }) => {
     const booking = await createBookingMutation.mutateAsync(input);
     router.replace({ pathname: '/booking/[id]', params: { id: booking.id } });
+    return booking;
   };
 
   const footer = (
@@ -271,8 +272,8 @@ export default function ChargerDetailRoute() {
           </Row>
           <Callout
             icon="lock-closed-outline"
-            title="Exact address after approval"
-            message={`${charger.hostName} shares the house number, gate code and directions ${charger.instantBook ? 'as soon as you book' : 'once your booking is approved'}.`}
+            title="Exact address before your slot"
+            message={`For ${charger.hostName}'s privacy, the house number, gate code and directions appear in your booking 2 hours before it starts${charger.instantBook ? '' : ', once the host has accepted'}.`}
           />
         </Stack>
 

@@ -14,6 +14,7 @@
     "mobile": "npm run start -w @charge-pk/mobile",
     "mobile:web": "npm run web -w @charge-pk/mobile",
     "api": "npm run dev -w @charge-pk/api",
+    "admin": "npm run dev -w @charge-pk/admin",
     "db:up": "docker compose -f infra/docker-compose.dev.yml up -d --wait",
     "db:down": "docker compose -f infra/docker-compose.dev.yml down",
     "db:migrate": "npm run db:migrate -w @charge-pk/api",

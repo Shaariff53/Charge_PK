@@ -1,4 +1,4 @@
-import { and, count, desc, eq, inArray, sql, sum } from 'drizzle-orm';
+import { and, count, desc, eq, sql, sum } from 'drizzle-orm';
 import type { FastifyInstance, preHandlerHookHandler } from 'fastify';
 import { PayoutAccountBody, PayoutRequestBody, type EarningsDto, type PayoutAccountDto } from '@charge-pk/shared';
 import type { Config } from '../../config';
@@ -8,6 +8,7 @@ import { AppError, parse } from '../../lib/errors';
 import { encryptField } from '../../lib/crypto';
 import { requireAuth } from '../../plugins/authenticate';
 import { writeAudit } from '../audit/audit';
+import { settledBookings } from '../bookings/readings';
 import { requireHost } from '../users/access';
 
 const IBAN = /^PK[0-9]{2}[A-Z]{4}[0-9]{16}$/;
@@ -15,8 +16,9 @@ const WALLET = /^03[0-9]{9}$/;
 
 /**
  * A host's earnings, worked out from their completed bookings (total minus Charge.pk's
- * commission), and their payout requests. Payouts are sent by the Charge.pk team until
- * automated transfers are connected.
+ * commission), and their payout requests. Only settled sessions can be withdrawn: readings
+ * confirmed (or unchallenged for 24 hours) and no open report. Payouts are sent by the
+ * Charge.pk team until automated transfers are connected.
  */
 export async function payoutRoutes(app: FastifyInstance, { db, config, authenticate }: { db: Database; config: Config; authenticate: preHandlerHookHandler }): Promise<void> {
   app.addHook('preHandler', authenticate);
@@ -26,6 +28,22 @@ export async function payoutRoutes(app: FastifyInstance, { db, config, authentic
   async function accountOf(userId: string): Promise<PayoutAccountDto | null> {
     const [a] = await db.select().from(payoutAccounts).where(eq(payoutAccounts.userId, userId));
     return a ? { method: a.method, accountTitle: a.accountTitle, accountNumberMasked: mask(a.accountNumberLast4), bankName: a.bankName } : null;
+  }
+
+  /** Net earnings from settled sessions, minus payouts requested, being sent or paid. Negative after a correction lowered a paid session. */
+  async function withdrawable(tx: Pick<Database, 'select'>, userId: string): Promise<{ settled: number; requested: number; paid: number }> {
+    const [done] = await tx
+      .select({ net: sum(bookings.hostPaisa).mapWith(Number) })
+      .from(bookings)
+      .where(and(eq(bookings.hostId, userId), settledBookings()));
+    const [out] = await tx
+      .select({
+        requested: sql<number>`coalesce(sum(${payouts.amountPaisa}) filter (where ${payouts.status} in ('requested', 'processing')), 0)`.mapWith(Number),
+        paid: sql<number>`coalesce(sum(${payouts.amountPaisa}) filter (where ${payouts.status} = 'paid'), 0)`.mapWith(Number),
+      })
+      .from(payouts)
+      .where(eq(payouts.hostId, userId));
+    return { settled: done?.net ?? 0, requested: out?.requested ?? 0, paid: out?.paid ?? 0 };
   }
 
   async function earnings(userId: string): Promise<EarningsDto> {
@@ -38,17 +56,17 @@ export async function payoutRoutes(app: FastifyInstance, { db, config, authentic
       })
       .from(bookings)
       .where(and(eq(bookings.hostId, userId), eq(bookings.status, 'completed')));
+    const money = await withdrawable(db, userId);
     const history = await db.select().from(payouts).where(eq(payouts.hostId, userId)).orderBy(desc(payouts.createdAt)).limit(100);
-    const pending = history.filter((p) => p.status === 'requested' || p.status === 'processing').reduce((a, p) => a + p.amountPaisa, 0);
-    const paid = history.filter((p) => p.status === 'paid').reduce((a, p) => a + p.amountPaisa, 0);
     const net = totals?.net ?? 0;
     return {
       grossPaisa: totals?.gross ?? 0,
       commissionPaisa: totals?.commission ?? 0,
       netPaisa: net,
-      availablePaisa: Math.max(0, net - pending - paid),
-      pendingPayoutPaisa: pending,
-      paidOutPaisa: paid,
+      availablePaisa: Math.max(0, money.settled - money.requested - money.paid),
+      awaitingConfirmationPaisa: Math.max(0, net - money.settled),
+      pendingPayoutPaisa: money.requested,
+      paidOutPaisa: money.paid,
       completedBookings: totals?.completed ?? 0,
       account: await accountOf(userId),
       payouts: history.map((p) => ({
@@ -114,16 +132,9 @@ export async function payoutRoutes(app: FastifyInstance, { db, config, authentic
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`payout:${userId}`}))`);
       const [account] = await tx.select().from(payoutAccounts).where(eq(payoutAccounts.userId, userId));
       if (!account) throw new AppError(409, 'no_payout_account', 'Add your payout account first.');
-      const [done] = await tx
-        .select({ net: sum(bookings.hostPaisa).mapWith(Number) })
-        .from(bookings)
-        .where(and(eq(bookings.hostId, userId), eq(bookings.status, 'completed')));
-      const [requested] = await tx
-        .select({ total: sum(payouts.amountPaisa).mapWith(Number) })
-        .from(payouts)
-        .where(and(eq(payouts.hostId, userId), inArray(payouts.status, ['requested', 'processing', 'paid'])));
-      const available = (done?.net ?? 0) - (requested?.total ?? 0);
-      if (amountPaisa > available) throw new AppError(409, 'insufficient_balance', 'That is more than your available balance.');
+      const money = await withdrawable(tx, userId);
+      const available = money.settled - money.requested - money.paid;
+      if (amountPaisa > available) throw new AppError(409, 'insufficient_balance', 'That is more than your available balance. Earnings from a session become available once its meter readings are confirmed.');
       const [p] = await tx.insert(payouts).values({ hostId: userId, amountPaisa, method: account.method, accountNumberLast4: account.accountNumberLast4 }).returning();
       return p!;
     });

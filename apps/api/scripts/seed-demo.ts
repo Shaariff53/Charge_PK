@@ -6,7 +6,7 @@
  *
  *   npm run db:seed -w apps/api
  */
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import type { CreateChargerInput, WeeklySchedule } from '@charge-pk/shared';
 import { createDatabase } from '../src/db/client';
 import { chargers, users } from '../src/db/schema';
@@ -160,7 +160,7 @@ async function main() {
       const [row] = await db
         .insert(users)
         .values({ phone: h.phone, name: h.name, city: h.city, roles: ['driver', 'host'], activeRole: 'host' })
-        .onConflictDoUpdate({ target: users.phone, set: { name: h.name } })
+        .onConflictDoUpdate({ target: users.phone, targetWhere: sql`status <> 'deleted'`, set: { name: h.name } })
         .returning({ id: users.id });
       hostIds.set(h.name, row!.id);
     }

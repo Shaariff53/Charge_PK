@@ -10,6 +10,8 @@ interface ReportDisputeModalProps {
   onClose: () => void;
   bookingId: string;
   stationName?: string;
+  /** Preselected reason, e.g. a wrong amount when the meter readings look wrong. */
+  initialReason?: DisputeReason;
 }
 
 const REASONS: SelectOption<DisputeReason>[] = [
@@ -23,7 +25,7 @@ const REASONS: SelectOption<DisputeReason>[] = [
 ];
 
 /** "Report a problem" for a booking or station, in a bottom sheet. */
-export const ReportDisputeModal: React.FC<ReportDisputeModalProps> = ({ visible, onClose, bookingId, stationName }) => {
+export const ReportDisputeModal: React.FC<ReportDisputeModalProps> = ({ visible, onClose, bookingId, stationName, initialReason }) => {
   const toast = useToast();
   const user = useAppStore((s) => s.user);
   const createDispute = useCreateDispute();
@@ -38,7 +40,7 @@ export const ReportDisputeModal: React.FC<ReportDisputeModalProps> = ({ visible,
   if (openedWith.visible !== visible || openedWith.accountPhone !== accountPhone) {
     setOpenedWith({ visible, accountPhone });
     if (visible) {
-      setReason(null);
+      setReason(initialReason ?? null);
       setDescription('');
       setErrors({});
     }

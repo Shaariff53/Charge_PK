@@ -206,6 +206,17 @@ export class TokenService {
     return rows.length === 1;
   }
 
+  /** Signs a user out everywhere (account suspended or deleted). Returns how many devices. */
+  async revokeAllSessions(userId: string, reason: RevokeReason): Promise<number> {
+    const rows = await this.db
+      .update(authSessions)
+      .set({ revokedAt: sql`now()`, revokeReason: reason })
+      .where(and(eq(authSessions.userId, userId), isNull(authSessions.revokedAt)))
+      .returning({ id: authSessions.id });
+    await this.markRevoked(rows.map((r) => r.id));
+    return rows.length;
+  }
+
   private async revokeInTx(tx: Tx, sessionId: string, reason: RevokeReason): Promise<void> {
     await tx
       .update(authSessions)

@@ -7,7 +7,7 @@
  *
  * The person must have signed in to the app once. Every change is written to the audit log.
  */
-import { eq } from 'drizzle-orm';
+import { and, eq, ne } from 'drizzle-orm';
 import { normalizePakistaniMobile } from '@charge-pk/shared';
 import { createDatabase } from '../src/db/client';
 import { users } from '../src/db/schema';
@@ -39,7 +39,7 @@ async function main() {
     const [user] = await db
       .update(users)
       .set({ staffRole: role === 'none' ? null : role })
-      .where(eq(users.phone, phone.e164))
+      .where(and(eq(users.phone, phone.e164), ne(users.status, 'deleted')))
       .returning({ id: users.id });
     if (!user) {
       console.error('No account with that number. They need to sign in to the app once first.');

@@ -4,13 +4,13 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ReceiptModal } from '@/components/ReceiptModal';
 import { ReportDisputeModal } from '@/components/ReportDisputeModal';
 import {
-  ARRIVAL_UNLOCKED,
   bookingPriceBreakdown,
   bookingStatusMeta,
   formatBookingDate,
   formatHours,
   formatKwh,
   formatSlot,
+  formatWhen,
   PAYMENT_LABEL,
   refundPreview,
 } from '@/features/driver/bookingUtils';
@@ -19,9 +19,9 @@ import { MeterReadingSheet } from '@/features/driver/MeterReadingSheet';
 import { ReviewSheet } from '@/features/driver/ReviewSheet';
 import { useStartCharging } from '@/features/driver/useStartCharging';
 import { useActiveSession } from '@/hooks/useActiveSession';
-import { useApproveBooking, useBooking, useCancelBooking, useRejectBooking } from '@/hooks/useBookings';
+import { useApproveBooking, useBooking, useCancelBooking, useConfirmReadings, useRejectBooking } from '@/hooks/useBookings';
 import { useMarkChatRead } from '@/hooks/useChat';
-import { formatPaisa, type Booking } from '@/types';
+import { formatPaisa, type Booking, type DisputeReason } from '@/types';
 import {
   Badge,
   Button,
@@ -42,6 +42,7 @@ import {
   TopBar,
   useConfirm,
   useToast,
+  type IconName,
 } from '@/ui';
 import { AppHaptics } from '@/utils/haptics';
 
@@ -91,13 +92,19 @@ function BookingDetail({ booking: stored, header }: { booking: Booking; header: 
   const [finishOpen, setFinishOpen] = useState(false);
 
   const [disputeOpen, setDisputeOpen] = useState(false);
+  const [disputeReason, setDisputeReason] = useState<DisputeReason | undefined>();
+  const reportProblem = (reason?: DisputeReason) => {
+    setDisputeReason(reason);
+    setDisputeOpen(true);
+  };
   const [receiptOpen, setReceiptOpen] = useState(false);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [draftRating, setDraftRating] = useState(0);
 
   const status = bookingStatusMeta(booking);
   const price = bookingPriceBreakdown(booking);
-  const unlocked = ARRIVAL_UNLOCKED.includes(booking.status);
+  // The host always has the address; the driver gets it 2 hours before the start (the server decides).
+  const unlocked = Boolean(booking.exactAddress);
   // Before and during the visit the arrival card leads; afterwards the address and chat stay available but quieter.
   const arriving = booking.status === 'approved' || booking.status === 'active';
   const canCancel = booking.status === 'pending' || booking.status === 'approved';
@@ -136,7 +143,7 @@ function BookingDetail({ booking: stored, header }: { booking: Booking; header: 
       if (accept) await approve.mutateAsync(booking.id);
       else await reject.mutateAsync({ id: booking.id });
       AppHaptics.success();
-      toast({ message: accept ? `Accepted. ${other} can now see your address.` : 'Request declined.', tone: accept ? 'success' : 'neutral' });
+      toast({ message: accept ? `Accepted. ${other} sees your address 2 hours before the start.` : 'Request declined.', tone: accept ? 'success' : 'neutral' });
     } catch (err: unknown) {
       AppHaptics.error();
       toast({ message: err instanceof Error ? err.message : 'Could not update the request. Try again.', tone: 'danger' });
@@ -215,8 +222,21 @@ function BookingDetail({ booking: stored, header }: { booking: Booking; header: 
           </Stack>
         </Card>
 
-        {/* Arrival: exact address, gate code and chat only after the host accepts */}
-        {arriving ? (
+        {/* Arrival: exact address, gate code and chat. Drivers get the address 2 hours before the start. */}
+        {arriving && !unlocked ? (
+          <Card variant="filled">
+            <Row gap="md" align="flex-start">
+              <Icon name="lock-closed-outline" size="md" tone="secondary" />
+              <Stack flex={1} gap="xxs">
+                <Text variant="bodyStrong">{booking.accessFrom ? `Address appears ${formatWhen(booking.accessFrom)}` : 'Address appears before your slot'}</Text>
+                <Text variant="footnote" tone="secondary">
+                  {`For ${booking.hostName}'s privacy, the exact address and access instructions show here 2 hours before the start. Until then you have the area above, and you can message them.`}
+                </Text>
+                <Button title={booking.unreadMessages ? `Messages (${booking.unreadMessages})` : 'Message'} icon="chatbubbles-outline" variant="ghost" size="sm" onPress={openChat} style={{ alignSelf: 'flex-start' }} />
+              </Stack>
+            </Row>
+          </Card>
+        ) : arriving ? (
           <Stack gap="sm">
             <GroupLabel>Arrival</GroupLabel>
             <Card variant="outlined">
@@ -261,17 +281,20 @@ function BookingDetail({ booking: stored, header }: { booking: Booking; header: 
             <Row gap="md" align="flex-start">
               <Icon name="lock-closed-outline" size="md" tone="secondary" />
               <Stack flex={1} gap="xxs">
-                <Text variant="bodyStrong">{isHost ? 'Your address is hidden until you accept' : 'Address unlocks after approval'}</Text>
+                <Text variant="bodyStrong">{isHost ? 'Your address is hidden' : 'Address appears before your slot'}</Text>
                 <Text variant="footnote" tone="secondary">
                   {isHost
-                    ? `${other} sees your street, house number and access instructions only after you accept.`
-                    : `For the host's privacy, the exact address and access instructions appear here once ${booking.hostName} accepts. You can message them now.`}
+                    ? `If you accept, ${other} sees your street, house number and access instructions 2 hours before the start.`
+                    : `For the host's privacy, the exact address and access instructions appear here 2 hours before the start, once ${booking.hostName} accepts. You can message them now.`}
                 </Text>
                 <Button title={booking.unreadMessages ? `Messages (${booking.unreadMessages})` : 'Message'} icon="chatbubbles-outline" variant="ghost" size="sm" onPress={openChat} style={{ alignSelf: 'flex-start' }} />
               </Stack>
             </Row>
           </Card>
         ) : null}
+
+        {/* After charging: the other person checks the meter readings */}
+        {booking.readingsCheck ? <ReadingsCheckCard booking={booking} onReport={() => reportProblem('billing_paisa_discrepancy')} /> : null}
 
         {/* Full price breakdown */}
         <Stack gap="sm">
@@ -358,7 +381,7 @@ function BookingDetail({ booking: stored, header }: { booking: Booking; header: 
               subtitle="Blocked bay, charger not working, wrong amount"
               icon="alert-circle-outline"
               iconTone="warning"
-              onPress={() => setDisputeOpen(true)}
+              onPress={() => reportProblem()}
             />
             <Divider inset={68} />
             {unlocked && !arriving ? (
@@ -390,6 +413,7 @@ function BookingDetail({ booking: stored, header }: { booking: Booking; header: 
         onClose={() => setDisputeOpen(false)}
         bookingId={booking.id}
         stationName={booking.chargerName}
+        initialReason={disputeReason}
       />
       <ReviewSheet
         visible={reviewOpen}
@@ -421,6 +445,92 @@ function BookingDetail({ booking: stored, header }: { booking: Booking; header: 
         }}
       />
     </Screen>
+  );
+}
+
+/** The readings check after charging: confirm or report (for the person who did not enter the end reading), or its status. */
+function ReadingsCheckCard({ booking, onReport }: { booking: Booking; onReport: () => void }) {
+  const confirmReadings = useConfirmReadings();
+  const toast = useToast();
+  const styles = useStyles();
+  const c = booking.readingsCheck;
+  if (!c) return null;
+  const me = booking.viewerRole ?? 'driver';
+  const isHost = me === 'host';
+  const other = isHost ? (booking.driverName ?? 'the driver') : booking.hostName;
+  const m = booking.meter;
+  const readings = m?.startKwh != null && m.endKwh != null ? `${m.startKwh} → ${m.endKwh} kWh on the meter, ${formatKwh(booking.estimatedKwh)}` : formatKwh(booking.estimatedKwh);
+  const autoAt = formatWhen(c.autoConfirmAt);
+
+  const handleConfirm = async () => {
+    try {
+      await confirmReadings.mutateAsync(booking.id);
+      AppHaptics.success();
+      toast({ message: isHost ? 'Readings confirmed. The earnings are ready to withdraw.' : `Readings confirmed. ${booking.hostName} has been told.`, tone: 'success' });
+    } catch (err: unknown) {
+      AppHaptics.error();
+      toast({ message: err instanceof Error ? err.message : 'Could not confirm the readings. Try again.', tone: 'danger' });
+    }
+  };
+
+  let icon: IconName;
+  let title: string;
+  let body: string;
+  const toCheck = c.by === me && !c.confirmedAt && !c.onHold;
+  if (c.onHold) {
+    icon = 'alert-circle-outline';
+    title = 'Problem reported';
+    body = isHost
+      ? 'A problem with this booking was reported. Your earnings from it wait until the Charge.pk team has looked into it.'
+      : 'The Charge.pk team is looking into the problem reported with this booking and will message you with the outcome.';
+  } else if (c.confirmedAt) {
+    icon = 'checkmark-circle-outline';
+    title = 'Readings confirmed';
+    body =
+      c.confirmedBy === 'automatic'
+        ? 'No problem was reported in time, so the readings stand.'
+        : c.confirmedBy === 'charge_pk'
+          ? 'Checked and confirmed by the Charge.pk team.'
+          : c.confirmedBy === me
+            ? 'You confirmed them.'
+            : `${other} confirmed them.`;
+  } else if (toCheck) {
+    icon = 'speedometer-outline';
+    title = 'Check the meter readings';
+    body =
+      `${other} entered the end reading: ${readings}. ` +
+      (c.unusual
+        ? 'That is more than this charger normally delivers in that time, so it only counts once you confirm it.'
+        : `If that matches the meter, confirm it. Without a report the readings stand ${autoAt}.`) +
+      (isHost ? ' Your earnings from this session become available once they are confirmed.' : '');
+  } else {
+    icon = 'time-outline';
+    title = `Waiting for ${other} to check the readings`;
+    body = isHost
+      ? `Your earnings from this session become available once ${other} confirms the readings${c.unusual ? ', because they are more than this charger normally delivers in that time' : `, or ${autoAt} if no problem is reported`}.`
+      : `${other} checks the readings you entered${c.unusual ? ' and has to confirm them.' : `. Without a report they stand ${autoAt}.`}`;
+  }
+
+  return (
+    <Card variant={toCheck ? 'outlined' : 'filled'}>
+      <Stack gap="md">
+        <Row gap="md" align="flex-start">
+          <Icon name={icon} size="md" tone={toCheck || c.onHold ? 'warning' : c.confirmedAt ? 'success' : 'secondary'} />
+          <Stack flex={1} gap="xxs">
+            <Text variant="bodyStrong">{title}</Text>
+            <Text variant="footnote" tone="secondary">
+              {body}
+            </Text>
+          </Stack>
+        </Row>
+        {toCheck ? (
+          <Row gap="sm">
+            <Button title="Report a problem" variant="outline" onPress={onReport} style={styles.flex} />
+            <Button title="Readings are right" icon="checkmark" onPress={handleConfirm} loading={confirmReadings.isPending} style={styles.flex} />
+          </Row>
+        ) : null}
+      </Stack>
+    </Card>
   );
 }
 

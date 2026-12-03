@@ -27,4 +27,6 @@ export interface IBookingRepository {
   reject(id: string, reason?: string): Promise<Booking>;
   cancelBooking(id: string, reason: string): Promise<CancelBookingResult>;
   addReview(bookingId: string, rating: number, comment: string): Promise<Booking>;
+  /** The person who did not enter the end reading confirms the meter readings. */
+  confirmReadings(bookingId: string): Promise<Booking>;
 }

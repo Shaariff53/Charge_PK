@@ -29,7 +29,7 @@ export default function PrivacyScreen() {
         {
           heading: 'Exact address privacy',
           body: [
-            "A host's exact house and street address is hidden on the public map. The address and gate PIN are shown only to drivers with an approved booking.",
+            "A host's exact house and street address is hidden on the public map. The address and gate PIN are shown only to a driver with a confirmed booking, from 2 hours before it starts.",
           ],
         },
         {

@@ -36,6 +36,7 @@ This is an npm workspaces monorepo:
 |---|---|
 | `apps/mobile` | The Expo app (Android, iOS, web). Everything that used to be at the repository root. |
 | `apps/api` | The API server. See [apps/api/README.md](apps/api/README.md). |
+| `apps/admin` | The staff console (web): listing review, disputes, reports, support, payouts and accounts. See [apps/admin/README.md](apps/admin/README.md). |
 | `packages/shared` | Zod schemas, phone and money helpers used by both the app and the API. |
 | `infra` | Local Docker services (Postgres + PostGIS, Valkey) and database setup. |
 
@@ -76,6 +77,14 @@ npm run db:migrate
 npm run api                       # http://127.0.0.1:4000
 ```
 
+**Staff console** (full steps in [apps/admin/README.md](apps/admin/README.md))
+
+```bash
+cp apps/admin/.env.example apps/admin/.env
+npm run staff:grant -w apps/api -- 0300 1234567 admin   # once: the number must have signed in to the app
+npm run admin                     # http://localhost:5173
+```
+
 ---
 
 ## Available Scripts (from the repository root)
@@ -84,6 +93,7 @@ npm run api                       # http://127.0.0.1:4000
 |---|---|
 | `npm run mobile` / `npm run mobile:web` | Start the app (Metro / web) |
 | `npm run api` | Start the API with reload on save |
+| `npm run admin` | Start the staff console on http://localhost:5173 |
 | `npm run db:up` / `npm run db:down` | Start or stop the local database and Valkey |
 | `npm run db:migrate` | Apply database migrations |
 | `npm run typecheck` | TypeScript check in every workspace |

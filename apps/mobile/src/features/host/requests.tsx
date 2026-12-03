@@ -221,7 +221,7 @@ export function useRequestActions() {
       const name = driverName(b);
       const ok = await confirm({
         title: 'Approve this booking?',
-        message: `${name} gets your exact address and access instructions for ${bookingDay(b)}, ${bookingTime(b)}. You would earn about ${formatPaisa(bookingMoney(b).net)}.`,
+        message: `${name} is booked for ${bookingDay(b)}, ${bookingTime(b)} and sees your exact address and access instructions 2 hours before. You would earn about ${formatPaisa(bookingMoney(b).net)}.`,
         confirmLabel: 'Approve',
         icon: 'checkmark-circle-outline',
       });
@@ -230,7 +230,7 @@ export function useRequestActions() {
       try {
         await approveBooking.mutateAsync(b.id);
         AppHaptics.impactLight();
-        toast({ message: `Approved. ${name} can now see your address and access instructions.`, tone: 'success' });
+        toast({ message: `Approved. ${name} sees your address and access instructions 2 hours before the start.`, tone: 'success' });
       } catch (err: unknown) {
         toast({ message: err instanceof Error ? err.message : 'Could not approve the booking. Try again.', tone: 'danger' });
       } finally {

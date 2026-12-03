@@ -15,7 +15,8 @@ interface BookingModalProps {
   vehicles: EVVehicle[];
   visible: boolean;
   onClose: () => void;
-  onConfirmBooking: (input: BookingSlot & { paymentMethod: PaymentMethod }) => Promise<void>;
+  /** Makes the booking; resolves with its status (instant bookings are confirmed straight away). */
+  onConfirmBooking: (input: BookingSlot & { paymentMethod: PaymentMethod }) => Promise<{ status: string }>;
 }
 
 const PKT_MS = 5 * 3_600_000;
@@ -104,7 +105,8 @@ export const BookingModal: React.FC<BookingModalProps> = ({ charger, vehicles, v
   const quote = useQuote(visible ? slot : null);
 
   if (!charger) return null;
-  const isInstant = !!charger.instantBook;
+  // The server's answer counts: drivers with several late cancellations or no-shows can only send requests.
+  const isInstant = quote.data?.instantBook ?? !!charger.instantBook;
   const estimate = quote.data?.estimate;
   const quoteError = quote.error instanceof ApiRequestError ? quote.error.message : quote.error ? 'Could not price this slot. Try another.' : null;
   const endLabel = chosen ? to12h(hhmm(minutesOf(chosen.time) + durationMinutes).replace(/^24:/, '00:')) : null;
@@ -113,12 +115,12 @@ export const BookingModal: React.FC<BookingModalProps> = ({ charger, vehicles, v
     if (!slot || !estimate || submitting) return;
     setSubmitting(true);
     try {
-      await onConfirmBooking({ ...slot, paymentMethod: payment });
+      const made = await onConfirmBooking({ ...slot, paymentMethod: payment });
       onClose();
       toast(
-        isInstant
-          ? { message: 'Booked. The address and access details are in your booking.', tone: 'success', duration: 5000 }
-          : { message: `Request sent to ${charger.hostName}. The exact address unlocks once they accept.`, tone: 'success', duration: 5000 }
+        made.status === 'approved'
+          ? { message: 'Booked. The exact address and access details appear in your booking 2 hours before it starts.', tone: 'success', duration: 5000 }
+          : { message: `Request sent to ${charger.hostName}. Once they accept, the exact address appears 2 hours before the start.`, tone: 'success', duration: 5000 }
       );
     } catch (err: unknown) {
       toast({ message: err instanceof Error ? err.message : 'Could not book this slot. Try again.', tone: 'danger' });

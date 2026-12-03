@@ -33,7 +33,7 @@ const FAQS: Faq[] = [
   },
   {
     q: 'How do gate passes work in DHA, Bahria and other gated societies?',
-    a: "Once the host accepts your booking, the exact address and the host's access instructions (such as a gate code or which gate to use) appear in the booking. You can also message the host from the booking.",
+    a: "Once the host has accepted your booking, the exact address and the host's access instructions (such as a gate code or which gate to use) appear in the booking 2 hours before it starts. You can message the host from the booking at any time.",
   },
   {
     q: 'How are hosts and listings checked?',

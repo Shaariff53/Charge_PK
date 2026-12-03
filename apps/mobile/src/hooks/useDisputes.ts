@@ -13,8 +13,8 @@ export function useCreateDispute() {
   return useMutation({
     mutationFn: (report: DisputeBody) => disputeRepository.createDispute(report),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['disputes'] });
-      queryClient.invalidateQueries({ queryKey: ['notifications'] });
+      // An open report holds the booking's earnings: refresh the booking and the host's balance too.
+      for (const key of ['disputes', 'notifications', 'booking', 'bookings', 'earnings']) queryClient.invalidateQueries({ queryKey: [key] });
     },
   });
 }

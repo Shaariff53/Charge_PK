@@ -10,8 +10,6 @@ export const BOOKING_TAB_STATUSES: Record<BookingTab, BookingStatus[]> = {
   cancelled: ['cancelled', 'rejected', 'expired'],
 };
 
-/** The exact address, gate code and chat with the host only unlock once the host has accepted. */
-export const ARRIVAL_UNLOCKED: BookingStatus[] = ['approved', 'active', 'completed', 'disputed'];
 
 export interface StatusMeta {
   /** Short label for badges. */
@@ -36,7 +34,7 @@ export function bookingStatusMeta(b: Booking): StatusMeta {
             tone: 'warning',
             icon: 'time-outline',
             title: 'Waiting for the host',
-            next: `We sent your request to ${other}. You will get a notification when they reply. The exact address unlocks once they accept.`,
+            next: `We sent your request to ${other}. You will get a notification when they reply. Once they accept, the exact address appears 2 hours before the start.`,
           };
     case 'approved':
       return {
@@ -46,7 +44,9 @@ export function bookingStatusMeta(b: Booking): StatusMeta {
         title: 'Booking confirmed',
         next: host
           ? `${other} is coming at the time below. When the car is plugged in, either of you enters the meter reading to start.`
-          : 'Go to the address below at your slot time. Once you have plugged in, tap Start charging and enter the meter reading.',
+          : b.exactAddress
+            ? 'Go to the address below at your slot time. Once you have plugged in, tap Start charging and enter the meter reading.'
+            : 'The exact address and access details appear here 2 hours before the start. Once you have plugged in, tap Start charging and enter the meter reading.',
       };
     case 'active':
       return {
@@ -58,11 +58,17 @@ export function bookingStatusMeta(b: Booking): StatusMeta {
       };
     case 'completed':
       return {
-        label: 'Completed',
-        tone: 'neutral',
+        label: readingsToCheck(b) ? 'Check readings' : 'Completed',
+        tone: readingsToCheck(b) ? 'warning' : 'neutral',
         icon: 'checkmark-done-outline',
         title: 'Charging complete',
-        next: host ? 'The final bill is below.' : b.rating ? 'Thanks for your rating. The final bill is below.' : 'How did it go? A quick rating helps other drivers choose.',
+        next: readingsToCheck(b)
+          ? 'Check the meter readings below: confirm them, or report a problem.'
+          : host
+            ? 'The final bill is below.'
+            : b.rating
+              ? 'Thanks for your rating. The final bill is below.'
+              : 'How did it go? A quick rating helps other drivers choose.',
       };
     case 'cancelled':
       return {
@@ -109,6 +115,12 @@ export function bookingStatusMeta(b: Booking): StatusMeta {
   }
 }
 
+/** True when the signed-in person is the one who should confirm this booking's meter readings now. */
+export function readingsToCheck(b: Booking): boolean {
+  const c = b.readingsCheck;
+  return !!c && c.by === b.viewerRole && !c.confirmedAt && !c.onHold;
+}
+
 const pad = (n: number) => String(n).padStart(2, '0');
 
 /** "19:00" stays as is; an ISO timestamp becomes local "HH:mm". */
@@ -134,6 +146,21 @@ export function formatBookingDate(b: Booking): string {
     return new Date(`${b.date}T00:00:00Z`).toLocaleDateString('en-PK', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' });
   }
   return b.date;
+}
+
+/** "today at 08:00", "tomorrow at 08:00" or "Tue, 17 Nov at 08:00", on the device's clock. */
+export function formatWhen(iso: string | null | undefined): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
+  const now = new Date();
+  const day = sameDay(d, now)
+    ? 'today'
+    : sameDay(d, new Date(now.getTime() + 86_400_000))
+      ? 'tomorrow'
+      : d.toLocaleDateString('en-PK', { weekday: 'short', day: 'numeric', month: 'short' });
+  return `${day} at ${formatClock(iso)}`;
 }
 
 /** When the booking starts. */

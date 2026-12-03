@@ -173,6 +173,10 @@ export class ApiBookingRepository implements IBookingRepository {
   async addReview(bookingId: string, rating: number, comment: string): Promise<Booking> {
     return toBooking(await apiRequest<BookingDto>('POST', `/bookings/${bookingId}/review`, { body: { rating, comment } }));
   }
+
+  async confirmReadings(bookingId: string): Promise<Booking> {
+    return toBooking(await apiRequest<BookingDto>('POST', `/bookings/${bookingId}/confirm-readings`));
+  }
 }
 
 export class ApiSessionRepository implements ISessionRepository {

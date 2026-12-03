@@ -482,7 +482,8 @@ export interface IBookingRepository {
 
 - `createBooking`: Validates slot conflicts and reserves booking.
   - Initial status: `approved` if charger `instantBook === true`; otherwise `pending`.
-  - Exact address and gate code MUST remain hidden from driver until status is `approved`.
+  - Exact address and gate code MUST remain hidden from the driver until the booking is `approved` AND starts within 2 hours (then also during and after the session).
+  - Drivers with 3 late cancellations (after the address showed) or no-shows in 30 days book by request only, even on instant-book chargers.
 - `cancelBooking`: Enforces cancellation penalty window:
   - > 24 hours prior: 100% refund.
   - 2 to 24 hours prior: 50% refund.
@@ -656,7 +657,8 @@ To prevent IEEE-754 floating-point rounding errors in financial transactions:
              ▼                           ▼
        [ completed ]                [ disputed ]
 ```
-- Driver cannot view `exactAddress` or `gateCode` until status reaches `approved` or `active`.
+- Driver cannot view `exactAddress` or `gateCode` until the booking is `approved` and starts within 2 hours, or is `active`.
+- After `completed`, the side that did not enter the end reading confirms the meter readings or reports a problem; they stand after 24 hours unless the energy is more than the charger could deliver in that time. The host can withdraw a session's earnings only once its readings are confirmed and no report about it is open.
 - Chat channel is unlocked only while status is `approved` or `active`.
 - If driver fails to show within 45 minutes of `startTime`, host may transition booking to `no_show`.
 
@@ -695,7 +697,7 @@ To prevent IEEE-754 floating-point rounding errors in financial transactions:
    - A mandatory buffer (default 15 minutes, configurable up to 30 minutes) must be reserved between consecutive bookings on the same charger to accommodate cable coiling, vehicle maneuvering, and minor delays.
 3. **Address & Access Code Masking:**
    - Prior to booking confirmation (`approved` status), drivers are only provided with the city, neighborhood area, and approximate GPS coordinates (fuzzed by $\approx 500\text{m}$).
-   - `exactAddress`, street number, house number, access instructions, and `gateCode` are strictly masked and only delivered in the API payload of confirmed bookings.
+   - `exactAddress`, street number, house number, access instructions, and `gateCode` are strictly masked and only delivered in the API payload of confirmed bookings, from 2 hours before the start.
 4. **Cancellation & Refund Schedule:**
    - Cancellation $> 24$ hours prior to `startTime`: 100% refund of total cost.
    - Cancellation between 2 and 24 hours prior to `startTime`: 50% refund; remaining 50% distributed to host as compensation.

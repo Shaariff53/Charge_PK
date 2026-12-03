@@ -99,7 +99,7 @@ export const PRIVACY: LegalDoc = {
         p(
           'We use your precise location only to show verified chargers near you, in cities such as Lahore, Karachi and Islamabad and at motorway stops such as Bhera and Sukheke.'
         ),
-        p("A host's exact address is shared only with a driver whose booking the host has confirmed."),
+        p("A host's exact address is shared only with a driver whose booking is confirmed, from 2 hours before it starts."),
       ],
     },
     {

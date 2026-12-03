@@ -76,6 +76,11 @@ export function useCancelBooking() {
   return useMutation({ mutationFn: ({ id, reason }: { id: string; reason: string }) => bookingRepository.cancelBooking(id, reason), onSuccess: invalidate });
 }
 
+export function useConfirmReadings() {
+  const invalidate = useInvalidateBookings();
+  return useMutation({ mutationFn: (id: string) => bookingRepository.confirmReadings(id), onSuccess: invalidate });
+}
+
 export function useAddBookingReview() {
   const invalidate = useInvalidateBookings();
   const queryClient = useQueryClient();

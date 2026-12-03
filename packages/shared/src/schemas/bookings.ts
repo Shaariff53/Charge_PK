@@ -24,6 +24,20 @@ export const OVERSTAY_GRACE_MINUTES = 15;
 export const CHARGING_EFFICIENCY = 0.85;
 export const MAX_BOOKING_DAYS_AHEAD = 60;
 export const MAX_BOOKING_MINUTES = 12 * 60;
+/**
+ * The driver sees the exact address and access instructions this long before the start (the host
+ * accepting is not enough). It matches LATE_CANCEL_HOURS: once the address shows, cancelling costs half.
+ */
+export const ADDRESS_REVEAL_HOURS = 2;
+/** Drivers with this many late cancellations or no-shows in STRIKE_WINDOW_DAYS can only send requests (no instant book). */
+export const INSTANT_BOOK_STRIKES = 3;
+export const STRIKE_WINDOW_DAYS = 30;
+/**
+ * After charging, the person who did not enter the end reading checks the readings. They stand
+ * automatically after this many hours unless a problem is reported, or the energy is more than the
+ * charger could deliver in that time (then someone has to confirm them).
+ */
+export const READINGS_CHECK_HOURS = 24;
 
 export const PAYMENT_METHODS = ['raast', 'jazzcash', 'easypaisa', 'card'] as const;
 export const PaymentMethod = z.enum(PAYMENT_METHODS);
@@ -83,11 +97,29 @@ export const QuoteDto = z.object({
   durationMinutes: z.number().int(),
   rates: z.object({ energyPerKwhPaisa: z.number().int(), parkingPerHourPaisa: z.number().int(), overstayPerHourPaisa: z.number().int() }),
   estimate: PriceBreakdown,
+  /** Whether this booking would be confirmed at once. False for drivers with several late cancellations or no-shows. */
   instantBook: z.boolean(),
 });
 export type QuoteDto = z.infer<typeof QuoteDto>;
 
 export const BookingPartyDto = z.object({ id: z.uuid(), displayName: z.string(), avatarUrl: z.string().nullable() });
+export const BookingSide = z.enum(['driver', 'host']);
+export type BookingSide = z.infer<typeof BookingSide>;
+
+export const ReadingsCheckDto = z.object({
+  /** Who checks the readings: the side that did not enter the end reading. */
+  by: BookingSide,
+  /** When the readings were confirmed (by that person, by Charge.pk, or automatically). Null while waiting. */
+  confirmedAt: z.string().nullable(),
+  confirmedBy: z.enum(['driver', 'host', 'charge_pk', 'automatic']).nullable(),
+  /** The readings stand automatically at this time unless a problem is reported. Null when they need a confirmation. */
+  autoConfirmAt: z.string().nullable(),
+  /** More energy than the charger could deliver in that time: someone has to confirm these readings. */
+  unusual: z.boolean(),
+  /** A reported problem about this booking is open: the host's earnings from it wait for the Charge.pk team. */
+  onHold: z.boolean(),
+});
+export type ReadingsCheckDto = z.infer<typeof ReadingsCheckDto>;
 
 export const BookingDto = z.object({
   id: z.uuid(),
@@ -103,7 +135,10 @@ export const BookingDto = z.object({
     powerKw: z.number(),
     approxLocation: z.object({ lat: z.number(), lng: z.number() }),
   }),
-  /** Only once the host has accepted (and to the host always): street, house, exact point, gate instructions. */
+  /**
+   * Street, house, exact point and gate instructions. The host always sees them; the driver once the
+   * booking is accepted and starts within ADDRESS_REVEAL_HOURS, during the session, and afterwards.
+   */
   access: z
     .object({
       address: z.string(),
@@ -111,6 +146,8 @@ export const BookingDto = z.object({
       instructions: z.string(),
     })
     .nullable(),
+  /** For the driver while `access` is hidden: when it will show (if the booking is accepted by then). */
+  accessFrom: z.string().nullable(),
   driver: BookingPartyDto,
   host: BookingPartyDto,
   vehicle: z.object({ id: z.uuid(), make: z.string(), model: z.string(), plateNumber: z.string(), batteryKwh: z.number(), connector: Connector }),
@@ -126,7 +163,12 @@ export const BookingDto = z.object({
     endKwh: z.number().nullable(),
     startedAt: z.string().nullable(),
     endedAt: z.string().nullable(),
+    /** Who entered each reading. */
+    startedBy: BookingSide.nullable(),
+    endedBy: BookingSide.nullable(),
   }),
+  /** Once charging has finished: the check of the readings by the person who did not enter the end reading. */
+  readingsCheck: ReadingsCheckDto.nullable(),
   paymentMethod: PaymentMethod,
   /** Online payments are not live yet: no money is taken or refunded by Charge.pk. */
   paymentStatus: z.literal('not_charged'),
@@ -265,8 +307,10 @@ export const EarningsDto = z.object({
   grossPaisa: z.number().int(),
   commissionPaisa: z.number().int(),
   netPaisa: z.number().int(),
-  /** Net earnings not yet requested as a payout. */
+  /** Net earnings from settled sessions (readings confirmed, no open report) not yet requested as a payout. */
   availablePaisa: z.number().int(),
+  /** Net earnings from sessions whose readings are still being checked, or that have an open report. */
+  awaitingConfirmationPaisa: z.number().int(),
   /** Requested, not yet paid. */
   pendingPayoutPaisa: z.number().int(),
   paidOutPaisa: z.number().int(),

@@ -1,8 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import type { BookingDto } from '@charge-pk/shared';
 import { bayFee, breakdown, overstayFee, refundFor, split } from '../src/modules/bookings/pricing';
 import { bearer, createTestContext, type TestContext } from './helpers';
-import { JPEG, addVehicle, liveCharger, makeStaff, makeUser, pktAt, upload, type Who } from './fixtures';
+import { JPEG, addVehicle, chargingSince, completedBooking, liveCharger, makeStaff, makeUser, pktAt, requestBooking, shiftToNow as shift, upload, type Who } from './fixtures';
 
 let ctx: TestContext;
 let staff: Who;
@@ -17,31 +16,11 @@ beforeEach(async () => {
 
 const call = (who: Who, method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', url: string, payload?: object) =>
   ctx.app.inject({ method, url, headers: bearer(who.token), ...(payload ? { payload } : {}) });
+const inbox = async (who: Who) => (await call(who, 'GET', '/v1/notifications')).json().notifications as { title: string; body: string }[];
 
 /** A driver with a car, a live charger, and a booking request tomorrow at 10:00 Pakistan time. */
-async function setup(opts: { instantBook?: boolean; hour?: number; minutes?: number } = {}) {
-  const { host, charger } = await liveCharger(ctx, staff, { instantBook: opts.instantBook ?? false });
-  const driver = await makeUser(ctx, 'Driver Person');
-  const vehicle = await addVehicle(ctx, driver);
-  const res = await call(driver, 'POST', '/v1/bookings', {
-    chargerId: charger.id,
-    vehicleId: vehicle.id,
-    startAt: pktAt(1, opts.hour ?? 10),
-    durationMinutes: opts.minutes ?? 120,
-    paymentMethod: 'jazzcash',
-  });
-  if (res.statusCode !== 201) throw new Error(`booking failed: ${res.body}`);
-  return { host, driver, charger, vehicle, booking: res.json() as BookingDto };
-}
-
-/** Moves a booking so it starts `minutesAgo` minutes ago (the clock cannot be moved in a live database). */
-async function shiftToNow(bookingId: string, minutesAgo: number, durationMinutes = 120) {
-  await ctx.owner.query(
-    `update bookings set start_at = now() - make_interval(mins => $2::int), end_at = now() - make_interval(mins => $2::int) + make_interval(mins => $3::int),
-            block_end_at = now() - make_interval(mins => $2::int) + make_interval(mins => $3::int) where id = $1`,
-    [bookingId, minutesAgo, durationMinutes]
-  );
-}
+const setup = (opts: { instantBook?: boolean; hour?: number; minutes?: number } = {}) => requestBooking(ctx, staff, opts);
+const shiftToNow = (bookingId: string, minutesAgo: number, durationMinutes = 120) => shift(ctx, bookingId, minutesAgo, durationMinutes);
 
 describe('pricing rules', () => {
   it('splits money in whole paisa, commission rounded down', () => {
@@ -131,7 +110,7 @@ describe('booking a charger', () => {
     expect(res.json().estimate).toMatchObject({ bayPaisa: 20_000, energyKwh: 10, energyPaisa: 60_000, totalPaisa: 80_000, commissionPaisa: 9600, hostPaisa: 70_400 });
   });
 
-  it('keeps the address private until the host accepts, then shares it', async () => {
+  it('keeps the address private until 2 hours before an accepted booking', async () => {
     const { host, driver, booking } = await setup();
     expect(booking.status).toBe('pending');
     expect(booking.access).toBeNull();
@@ -139,18 +118,73 @@ describe('booking a charger', () => {
     const hostView = (await call(host, 'GET', `/v1/bookings/${booking.id}`)).json();
     expect(hostView.viewerRole).toBe('host');
     expect(hostView.access.instructions).toContain('5150');
+    expect(hostView.accessFrom).toBeNull();
 
+    // Accepting a booking for tomorrow does not hand out the address yet.
     const accepted = await call(host, 'POST', `/v1/bookings/${booking.id}/approve`);
     expect(accepted.json().status).toBe('approved');
-    const driverView = (await call(driver, 'GET', `/v1/bookings/${booking.id}`)).json();
+    let driverView = (await call(driver, 'GET', `/v1/bookings/${booking.id}`)).json();
+    expect(driverView.access).toBeNull();
+    expect(JSON.stringify(driverView)).not.toContain('5150');
+    expect(Date.parse(driverView.accessFrom)).toBe(Date.parse(booking.startAt) - 2 * 3_600_000);
+    expect((await inbox(driver))[0]!.body).toContain('2 hours before it starts');
+
+    // From 2 hours before the start it is in the booking.
+    await shiftToNow(booking.id, -90);
+    driverView = (await call(driver, 'GET', `/v1/bookings/${booking.id}`)).json();
     expect(driverView.access).toMatchObject({ address: '101, Block G1, Johar Town, Lahore' });
     expect(driverView.access.instructions).toContain('5150');
+    expect(driverView.accessFrom).toBeNull();
+
+    // Cancelling takes it away again.
+    await call(driver, 'POST', `/v1/bookings/${booking.id}/cancel`, { reason: 'Plans changed' });
+    expect((await call(driver, 'GET', `/v1/bookings/${booking.id}`)).json().access).toBeNull();
   });
 
-  it('confirms at once when the host allows instant booking', async () => {
+  it('confirms at once when the host allows instant booking, still without the address', async () => {
     const { booking } = await setup({ instantBook: true });
     expect(booking.status).toBe('approved');
-    expect(booking.access).not.toBeNull();
+    expect(booking.access).toBeNull();
+    expect(booking.accessFrom).not.toBeNull();
+  });
+
+  it('turns instant booking into requests for a driver who keeps cancelling late or not showing up', async () => {
+    const { host, charger } = await liveCharger(ctx, staff, { instantBook: true });
+    const driver = await makeUser(ctx);
+    const car = await addVehicle(ctx, driver);
+    const slot = (daysAhead: number) => ({ chargerId: charger.id, vehicleId: car.id, startAt: pktAt(daysAhead, 10), durationMinutes: 60 });
+    const book = async (daysAhead: number) => (await call(driver, 'POST', '/v1/bookings', { ...slot(daysAhead), paymentMethod: 'raast' })).json();
+    const noShow = async (id: string) => {
+      await shiftToNow(id, 200, 60);
+      expect((await call(driver, 'GET', `/v1/bookings/${id}`)).json().status).toBe('no_show');
+    };
+
+    // Two cancellations after the address showed.
+    for (const day of [1, 2]) {
+      const b = await book(day);
+      expect(b.status).toBe('approved');
+      await shiftToNow(b.id, -60, 60);
+      expect((await call(driver, 'POST', `/v1/bookings/${b.id}/cancel`, { reason: 'Changed my mind' })).json().refundPercent).toBe(50);
+    }
+    // Not counted: an early cancellation, and a no-show the driver reported (the host was not there).
+    await call(driver, 'POST', `/v1/bookings/${(await book(3)).id}/cancel`, { reason: 'Changed my mind' });
+    const hostAway = await book(4);
+    await noShow(hostAway.id);
+    await call(driver, 'POST', '/v1/disputes', { bookingId: hostAway.id, reason: 'host_unavailable_access_denied', description: 'Nobody opened the gate for an hour.' });
+    expect((await call(driver, 'POST', '/v1/bookings/quote', slot(6))).json().instantBook).toBe(true);
+
+    // A third strike: from now on the host has to accept.
+    await noShow((await book(5)).id);
+    expect((await call(driver, 'POST', '/v1/bookings/quote', slot(6))).json().instantBook).toBe(false);
+    const next = await book(6);
+    expect(next.status).toBe('pending');
+    expect((await inbox(host))[0]!.title).toBe('New booking request');
+
+    // Other drivers still book this charger instantly.
+    const other = await makeUser(ctx);
+    const otherCar = await addVehicle(ctx, other);
+    const theirs = (await call(other, 'POST', '/v1/bookings', { chargerId: charger.id, vehicleId: otherCar.id, startAt: pktAt(7, 10), durationMinutes: 60, paymentMethod: 'raast' })).json();
+    expect(theirs.status).toBe('approved');
   });
 
   it('never double-books a charger, even when two drivers book at the same moment', async () => {
@@ -257,6 +291,10 @@ describe('charging with meter readings', () => {
     expect(done.status).toBe('completed');
     // Bay 2 h x Rs 100 = 20,000; energy 14.5 kWh x Rs 60 = 87,000; overstay 60 min = 2 x Rs 100 = 20,000.
     expect(done.final).toEqual({ bayPaisa: 20_000, energyPaisa: 87_000, overstayPaisa: 20_000, totalPaisa: 127_000, commissionPaisa: 15_240, hostPaisa: 111_760, energyKwh: 14.5 });
+    expect(done.meter).toMatchObject({ startedBy: 'driver', endedBy: 'host' });
+    // The host entered the end reading, so the driver checks the readings. (14.5 kWh moments after the
+    // start reading is more than the charger can deliver: these need a confirmation.)
+    expect(done.readingsCheck).toMatchObject({ by: 'driver', confirmedAt: null, autoConfirmAt: null, unusual: true, onHold: false });
     expect((await call(driver, 'GET', '/v1/sessions/active')).json().booking).toBeNull();
   });
 
@@ -268,14 +306,57 @@ describe('charging with meter readings', () => {
   });
 });
 
-async function completed() {
-  const s = await setup();
-  await call(s.host, 'POST', `/v1/bookings/${s.booking.id}/approve`);
-  await shiftToNow(s.booking.id, 5, 120);
-  await call(s.driver, 'POST', `/v1/bookings/${s.booking.id}/start`, { meterKwh: 100 });
-  await call(s.driver, 'POST', `/v1/bookings/${s.booking.id}/finish`, { meterKwh: 110 });
-  return s;
-}
+const completed = () => completedBooking(ctx, staff);
+const earnings = async (host: Who) => (await call(host, 'GET', '/v1/host/earnings')).json();
+
+describe('checking meter readings', () => {
+  it('pays the host only once the other person confirms the readings', async () => {
+    const { driver, host, booking, finished } = await completedBooking(ctx, staff, { confirm: false });
+    expect(finished.meter).toMatchObject({ startedBy: 'driver', endedBy: 'driver' });
+    expect(finished.readingsCheck).toMatchObject({ by: 'host', confirmedAt: null, confirmedBy: null, unusual: false, onHold: false });
+    expect(Date.parse(finished.readingsCheck!.autoConfirmAt!)).toBe(Date.parse(finished.meter.endedAt!) + 24 * 3_600_000);
+    expect(await earnings(host)).toMatchObject({ netPaisa: 70_400, availablePaisa: 0, awaitingConfirmationPaisa: 70_400 });
+    expect((await inbox(host))[0]).toMatchObject({ title: 'Session completed: check the readings' });
+
+    expect((await call(driver, 'POST', `/v1/bookings/${booking.id}/confirm-readings`)).json().error.code).toBe('own_reading');
+    expect((await call(await makeUser(ctx), 'POST', `/v1/bookings/${booking.id}/confirm-readings`)).statusCode).toBe(404);
+    const confirmed = (await call(host, 'POST', `/v1/bookings/${booking.id}/confirm-readings`)).json();
+    expect(confirmed.readingsCheck).toMatchObject({ confirmedBy: 'host', onHold: false });
+    expect((await call(host, 'POST', `/v1/bookings/${booking.id}/confirm-readings`)).json().error.code).toBe('already_confirmed');
+    expect(await earnings(host)).toMatchObject({ availablePaisa: 70_400, awaitingConfirmationPaisa: 0 });
+  });
+
+  it('lets the readings stand after 24 hours, and holds the money while a problem report is open', async () => {
+    const { driver, host, booking } = await completedBooking(ctx, staff, { confirm: false });
+    await ctx.owner.query(`update bookings set ended_at = now() - interval '25 hours' where id = $1`, [booking.id]);
+    expect((await call(driver, 'GET', `/v1/bookings/${booking.id}`)).json().readingsCheck).toMatchObject({ confirmedBy: 'automatic', onHold: false });
+    expect(await earnings(host)).toMatchObject({ availablePaisa: 70_400 });
+
+    await call(driver, 'POST', '/v1/disputes', { bookingId: booking.id, reason: 'billing_paisa_discrepancy', description: 'The meter showed less than this.' });
+    expect((await call(host, 'GET', `/v1/bookings/${booking.id}`)).json().readingsCheck.onHold).toBe(true);
+    expect(await earnings(host)).toMatchObject({ availablePaisa: 0, awaitingConfirmationPaisa: 70_400 });
+    await call(host, 'PUT', '/v1/host/payout-account', { method: 'jazzcash', accountTitle: 'Host Person', accountNumber: '03001234567' });
+    expect((await call(host, 'POST', '/v1/host/payouts', { amountPaisa: 50_000 })).json().error.code).toBe('insufficient_balance');
+  });
+
+  it('never lets readings above what the charger can deliver stand on their own', async () => {
+    const { driver, host, booking } = await setup();
+    await call(host, 'POST', `/v1/bookings/${booking.id}/approve`);
+    await shiftToNow(booking.id, 5, 120);
+    await call(host, 'POST', `/v1/bookings/${booking.id}/start`, { meterKwh: 500 });
+    await chargingSince(ctx, booking.id, 30);
+    // 30 minutes at 7.4 kW is about 5.4 kWh at most; 40 kWh fits the 60 kWh battery but not the charger.
+    const done = (await call(host, 'POST', `/v1/bookings/${booking.id}/finish`, { meterKwh: 540 })).json();
+    expect(done.readingsCheck).toMatchObject({ by: 'driver', unusual: true, autoConfirmAt: null });
+    expect((await inbox(driver))[0]).toMatchObject({ title: 'Charging finished: check the readings' });
+    await ctx.owner.query(`update bookings set ended_at = now() - interval '3 days' where id = $1`, [booking.id]);
+    expect(await earnings(host)).toMatchObject({ availablePaisa: 0, awaitingConfirmationPaisa: done.final.hostPaisa });
+
+    await call(driver, 'POST', `/v1/bookings/${booking.id}/confirm-readings`);
+    expect(await earnings(host)).toMatchObject({ availablePaisa: done.final.hostPaisa, awaitingConfirmationPaisa: 0 });
+    expect((await inbox(host))[0]).toMatchObject({ title: 'Readings confirmed' });
+  });
+});
 
 describe('reviews', () => {
   it('lets the driver review once, updates the rating, and lets the host reply once', async () => {
@@ -356,7 +437,7 @@ describe('host earnings and payouts', () => {
     const { host } = await completed();
     // 2 h bay (Rs 200) + 10 kWh x Rs 60 (Rs 600) = Rs 800; Charge.pk 12% = Rs 96; host Rs 704.
     const e = (await call(host, 'GET', '/v1/host/earnings')).json();
-    expect(e).toMatchObject({ grossPaisa: 80_000, commissionPaisa: 9600, netPaisa: 70_400, availablePaisa: 70_400, completedBookings: 1, account: null });
+    expect(e).toMatchObject({ grossPaisa: 80_000, commissionPaisa: 9600, netPaisa: 70_400, availablePaisa: 70_400, awaitingConfirmationPaisa: 0, completedBookings: 1, account: null });
 
     expect((await call(host, 'POST', '/v1/host/payouts', { amountPaisa: 50_000 })).json().error.code).toBe('no_payout_account');
     expect((await call(host, 'PUT', '/v1/host/payout-account', { method: 'jazzcash', accountTitle: 'Host Person', accountNumber: '12345' })).statusCode).toBe(400);

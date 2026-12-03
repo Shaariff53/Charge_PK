@@ -65,7 +65,7 @@ export async function authRoutes(app: FastifyInstance, { db, otp, tokens, authen
       const [row] = await tx
         .insert(users)
         .values({ phone, lastLoginAt: sql`now()` })
-        .onConflictDoUpdate({ target: users.phone, set: { lastLoginAt: sql`now()` } })
+        .onConflictDoUpdate({ target: users.phone, targetWhere: sql`status <> 'deleted'`, set: { lastLoginAt: sql`now()` } })
         .returning({ ...getTableColumns(users), isNew: sql<boolean>`(xmax = 0)` });
       if (!row) throw new Error('user upsert returned nothing');
       const { isNew, ...user } = row;

@@ -9,6 +9,7 @@ import type { Config } from './config';
 import type { Database } from './db/client';
 import { AppError } from './lib/errors';
 import { adminChargerRoutes } from './modules/admin/admin-chargers.routes';
+import { adminOpsRoutes } from './modules/admin/admin-ops.routes';
 import { authRoutes } from './modules/auth/auth.routes';
 import { OtpService } from './modules/auth/otp.service';
 import { ConsoleSmsProvider, type SmsProvider } from './modules/auth/sms';
@@ -61,6 +62,9 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
 
   app.addHook('onSend', async (req, reply) => {
     reply.header('x-request-id', req.id);
+    // Responses carry personal data (addresses, phone numbers, payout accounts): never cached by a
+    // browser or proxy unless a route says otherwise (public listing photos do).
+    if (!reply.hasHeader('cache-control')) reply.header('cache-control', 'no-store');
   });
 
   await app.register(helmet, { global: true });
@@ -125,6 +129,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   await app.register(userRoutes, { db, tokens, authenticate });
   await app.register(chargerRoutes, { db, redis, authenticate });
   await app.register(adminChargerRoutes, { db, authenticate });
+  await app.register(adminOpsRoutes, { db, config, tokens, authenticate });
   await app.register(fileRoutes, { db, redis, authenticate });
   await app.register(vehicleRoutes, { db, authenticate });
   await app.register(bookingRoutes, { db, authenticate });
