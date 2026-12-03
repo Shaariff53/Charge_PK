@@ -31,8 +31,17 @@ export const KM_PER_DEG = 111.32;
 export const MIN_KM_PER_PX = 0.00026; // closest zoom: street level, 390 px ~ 100 m
 export const MAX_KM_PER_PX = 4.5; // farthest zoom: the whole country
 
-/** Where the demo driver is when the phone's location is not available (DHA Phase 5, Lahore). */
-export const DEFAULT_USER_LOCATION: LatLng = { lat: 31.469, lng: 74.405 };
+/** City centres, used to frame the map before the phone's location is known. */
+export const CITY_CENTERS: Record<string, LatLng> = {
+  Lahore: { lat: 31.5204, lng: 74.3587 },
+  Karachi: { lat: 24.8607, lng: 67.0011 },
+  Islamabad: { lat: 33.6844, lng: 73.0479 },
+  Rawalpindi: { lat: 33.5651, lng: 73.0169 },
+  Faisalabad: { lat: 31.418, lng: 73.0791 },
+  Multan: { lat: 30.1575, lng: 71.5249 },
+  Peshawar: { lat: 34.0151, lng: 71.5249 },
+  'M-2 Corridor': { lat: 32.4557, lng: 72.8882 },
+};
 
 const rad = (d: number) => (d * Math.PI) / 180;
 export const clampKpp = (k: number) => Math.min(MAX_KM_PER_PX, Math.max(MIN_KM_PER_PX, k));
@@ -59,7 +68,7 @@ export function distanceKm(a: LatLng, b: LatLng): number {
 export function fitCamera(points: LatLng[], size: Size, insets: Insets, opts: { padding?: number; minKmPerPx?: number } = {}): Camera {
   const pad = opts.padding ?? 56;
   const minK = opts.minKmPerPx ?? 0.012;
-  if (points.length === 0) return { ...DEFAULT_USER_LOCATION, kmPerPx: 0.03 };
+  if (points.length === 0) return { ...CITY_CENTERS.Lahore!, kmPerPx: 0.03 };
   const lats = points.map((p) => p.lat);
   const lngs = points.map((p) => p.lng);
   const minLat = Math.min(...lats);

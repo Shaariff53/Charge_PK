@@ -1,3 +1,4 @@
+import { connectorCode } from '@/services/api/mappers';
 import React from 'react';
 import { MyVehiclesScreen } from '@/screens/MyVehiclesScreen';
 import { useVehicles, useAddVehicle, useUpdateVehicle, useDeleteVehicle, useSetDefaultVehicle } from '@/hooks/useVehicles';
@@ -16,15 +17,18 @@ export default function DriverGarageRoute() {
     <MyVehiclesScreen
       vehicles={vehicles}
       onAddVehicle={(v) =>
-        addVehicle.mutateAsync({
-          make: v.make,
-          model: v.model,
-          batteryKwh: v.batteryKwh,
-          connectorType: v.connectorType,
-          plateNumber: v.plateNumber,
-          isDefault: v.isDefault,
-          estimatedRangeKm: rangeFor(v.batteryKwh),
-        })
+        addVehicle
+          .mutateAsync({
+            make: v.make,
+            model: v.model,
+            batteryKwh: v.batteryKwh,
+            connector: connectorCode(v.connectorType) ?? 'type2',
+            plateNumber: v.plateNumber,
+            rangeKm: rangeFor(v.batteryKwh),
+          })
+          .then(async (created) => {
+            if (v.isDefault && !created.isDefault) await setDefault.mutateAsync(created.id);
+          })
       }
       onEditVehicle={async (id, v) => {
         await updateVehicle.mutateAsync({
@@ -33,10 +37,9 @@ export default function DriverGarageRoute() {
             make: v.make,
             model: v.model,
             batteryKwh: v.batteryKwh,
-            connectorType: v.connectorType,
+            connector: connectorCode(v.connectorType) ?? 'type2',
             plateNumber: v.plateNumber,
-            estimatedRangeKm: rangeFor(v.batteryKwh),
-            updatedAt: new Date().toISOString(),
+            rangeKm: rangeFor(v.batteryKwh),
           },
         });
         if (v.isDefault) await setDefault.mutateAsync(id);

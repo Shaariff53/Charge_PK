@@ -19,7 +19,7 @@ type MsgKey = keyof typeof WIZARD_ERROR_MESSAGES.en;
 /** Fields in visual order per step, so Continue can jump to the first one with an error. */
 export const FIELD_ORDER: Record<number, string[]> = {
   1: ['name', 'description', 'photos'],
-  2: ['city', 'area', 'street', 'houseNo', 'parkingType', 'accessType', 'accessInstructions'],
+  2: ['city', 'area', 'street', 'houseNo', 'coordinates', 'parkingType', 'accessType', 'accessInstructions'],
   3: ['brand', 'model', 'hardwareType', 'connectors', 'powerKw', 'phase'],
   4: ['compatibilityMode', 'selectedVehicleIds'],
   5: ['earthingConfirmed', 'breakerConfirmed', 'electricianInstalled', 'safetyAcknowledged'],
@@ -148,8 +148,21 @@ export function validateStep(step: number, draft: ChargerListingDraft, lang: Lan
   }
   // The NOC rule is a whole-form refinement, which Zod skips while other documents are missing.
   // Check it directly so every missing document is reported at once.
-  if (step === 8 && draft.isRentedProperty && !draft.landlordNoc?.uri && !out.landlordNoc) {
+  if (step === 8 && draft.isRentedProperty && !draft.landlordNoc?.fileId && !out.landlordNoc) {
     out.landlordNoc = getMsg('nocRequired', lang);
+  }
+  // The charger's real position, set by the host (no default location).
+  if (step === 2) {
+    if (!draft.coordinates) out.coordinates = lang === 'ur' ? 'چارجر کا مقام مقرر کریں۔' : 'Set where the charger is: use your current location or paste its coordinates.';
+    else delete out.coordinates;
+  }
+  // Every photo and document must have finished uploading.
+  if (step === 1 && draft.photos.some((p) => !p.fileId)) out.photos = 'A photo did not finish uploading. Remove it and add it again.';
+  if (step === 8) {
+    for (const key of ['cnicFront', 'cnicBack', 'selfie', 'utilityBill', 'chargerNameplatePhoto', 'breakerPhoto'] as const) {
+      const doc = draft[key];
+      if (doc?.uri && !doc.fileId && !out[key]) out[key] = 'This file did not finish uploading. Add it again.';
+    }
   }
   return out;
 }

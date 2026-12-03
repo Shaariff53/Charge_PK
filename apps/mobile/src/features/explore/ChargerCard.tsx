@@ -2,10 +2,11 @@ import React from 'react';
 import { View } from 'react-native';
 import { formatPaisa, type EVVehicle, type HostCharger } from '@/types';
 import { Badge, Card, Icon, Rating, Row, Skeleton, Stack, Text, makeStyles, useTheme } from '@/ui';
-import { availability, formatKm, formatKw, isCompatible, publicArea, solarShare } from './chargerUtils';
+import { availability, formatKm, formatKw, hasDistance, isCompatible, publicArea } from './chargerUtils';
 
 export interface ChargerCardProps {
   charger: HostCharger;
+  /** Negative when the phone's location is not known (no distance is shown). */
   distanceKm: number;
   vehicle?: EVVehicle;
   selected?: boolean;
@@ -17,7 +18,8 @@ export function ChargerCard({ charger, distanceKm, vehicle, selected, onPress }:
   const t = useTheme();
   const styles = useStyles();
   const status = availability(charger);
-  const solar = solarShare(charger);
+  const solar = !!charger.isSolarNetMetered;
+  const plugs = (charger.connectors ?? [charger.connectorType]).join(', ');
   const fits = isCompatible(charger, vehicle);
   const price = formatPaisa(charger.ratePerKwhPaisa);
 
@@ -29,12 +31,12 @@ export function ChargerCard({ charger, distanceKm, vehicle, selected, onPress }:
       accessibilityLabel={[
         charger.name,
         status.label,
-        `${formatKm(distanceKm)} away`,
-        `${formatKw(charger.powerKw)} ${charger.connectorType}`,
+        hasDistance(distanceKm) ? `${formatKm(distanceKm)} away` : null,
+        `${formatKw(charger.powerKw)} ${plugs}`,
         `${price} per kilowatt hour`,
-        solar !== null ? `${solar}% solar` : null,
-        `rated ${charger.rating.toFixed(1)}`,
-        fits ? null : `needs an adapter for your ${vehicle?.make ?? 'car'}`,
+        solar ? 'solar powered' : null,
+        charger.reviewCount > 0 ? `rated ${charger.rating.toFixed(1)}` : 'new listing',
+        fits ? null : `does not fit your ${vehicle?.make ?? 'car'}`,
       ]
         .filter(Boolean)
         .join(', ')}
@@ -42,8 +44,8 @@ export function ChargerCard({ charger, distanceKm, vehicle, selected, onPress }:
     >
       <Stack gap="md">
         <Row gap="md" align="flex-start">
-          <View style={[styles.tile, { backgroundColor: solar !== null ? t.colors.solarSoft : t.colors.primarySoft }]}>
-            <Icon name={solar !== null ? 'sunny-outline' : 'flash-outline'} size="lg" color={solar !== null ? t.colors.solar : t.colors.primarySoftText} />
+          <View style={[styles.tile, { backgroundColor: solar ? t.colors.solarSoft : t.colors.primarySoft }]}>
+            <Icon name={solar ? 'sunny-outline' : 'flash-outline'} size="lg" color={solar ? t.colors.solar : t.colors.primarySoftText} />
           </View>
           <Stack flex={1} gap="xxs">
             <Row gap="sm" align="flex-start">
@@ -60,13 +62,23 @@ export function ChargerCard({ charger, distanceKm, vehicle, selected, onPress }:
               </View>
             </Row>
             <Row gap="xs">
-              <Rating value={charger.rating} count={charger.reviewCount} />
-              <Text variant="footnote" tone="tertiary">
-                ·
-              </Text>
-              <Text variant="footnote" tone="secondary" tabular>
-                {formatKm(distanceKm)} away
-              </Text>
+              {charger.reviewCount > 0 ? (
+                <Rating value={charger.rating} count={charger.reviewCount} />
+              ) : (
+                <Text variant="footnote" tone="primary" weight="semibold">
+                  New
+                </Text>
+              )}
+              {hasDistance(distanceKm) ? (
+                <>
+                  <Text variant="footnote" tone="tertiary">
+                    ·
+                  </Text>
+                  <Text variant="footnote" tone="secondary" tabular>
+                    {formatKm(distanceKm)} away
+                  </Text>
+                </>
+              ) : null}
             </Row>
             <Text variant="footnote" tone="secondary" numberOfLines={1} style={styles.area}>
               {publicArea(charger)}
@@ -75,9 +87,9 @@ export function ChargerCard({ charger, distanceKm, vehicle, selected, onPress }:
         </Row>
         <Row gap="xs" wrap>
           <Badge label={status.label} tone={status.tone} dot />
-          <Badge label={`${formatKw(charger.powerKw)} · ${charger.connectorType}`} icon="flash-outline" />
-          {solar !== null ? <Badge label={`${solar}% solar`} tone="solar" icon="sunny-outline" /> : null}
-          {!fits ? <Badge label="Needs adapter" tone="warning" icon="alert-circle-outline" /> : null}
+          <Badge label={`${formatKw(charger.powerKw)} · ${plugs}`} icon="flash-outline" />
+          {solar ? <Badge label="Solar" tone="solar" icon="sunny-outline" /> : null}
+          {!fits ? <Badge label="Does not fit your car" tone="warning" icon="alert-circle-outline" /> : null}
         </Row>
       </Stack>
     </Card>

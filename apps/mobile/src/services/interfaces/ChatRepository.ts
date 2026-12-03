@@ -1,13 +1,7 @@
-import { ChatMessage, UserRole } from '@/types';
+import type { ChatMessage } from '@/types';
 
 export interface IChatRepository {
   getMessages(bookingId: string): Promise<ChatMessage[]>;
-  sendMessage(
-    bookingId: string,
-    senderId: string,
-    senderName: string,
-    senderRole: UserRole,
-    text: string
-  ): Promise<ChatMessage>;
-  markAsRead(bookingId: string, userId: string): Promise<void>;
+  sendMessage(bookingId: string, text: string): Promise<ChatMessage>;
+  markAsRead(bookingId: string): Promise<void>;
 }

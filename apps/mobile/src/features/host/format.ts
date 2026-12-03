@@ -1,14 +1,12 @@
-import { ENV } from '@/config/env';
+import { COMMISSION_BPS } from '@charge-pk/shared';
 import type { Booking, BookingStatus, HostCharger, PayoutAccount } from '@/types';
 import type { BadgeTone, IconName } from '@/ui';
 
 /* ---------- Bookings ---------- */
 
-/** Demo bookings carry only a driver id; these are the names the old screens showed for them. */
-export function driverName(b: Pick<Booking, 'driverId'>): string {
-  if (b.driverId === 'usr-901') return 'Hamza Khan';
-  if (b.driverId === 'usr-driver-2') return 'Bilal Ahmed';
-  return 'Zainab Tariq';
+/** The driver's display name, e.g. "Ali R.". */
+export function driverName(b: Pick<Booking, 'driverName'>): string {
+  return b.driverName || 'The driver';
 }
 
 /** "Changan Deepal S07 (ICT-24-4180)" -> { model: "Changan Deepal S07", plate: "ICT-24-4180" } */
@@ -17,20 +15,19 @@ export function splitVehicle(name: string): { model: string; plate?: string } {
   return m ? { model: m[1]!, plate: m[2] } : { model: name };
 }
 
-export const commissionPercent = Math.round(ENV.COMMISSION_RATE * 100);
+export const commissionPercent = COMMISSION_BPS / 100;
 
 /** What the driver pays, the platform fee and what the host keeps, in integer paisa. */
 export function bookingMoney(b: Booking): { gross: number; fee: number; net: number } {
   const gross = b.totalCostPaisa;
-  const fee = b.platformFeePaisa ?? Math.round(gross * ENV.COMMISSION_RATE);
+  const fee = b.platformFeePaisa ?? Math.floor((gross * COMMISSION_BPS) / 10_000);
   const net = b.chargerFeePaisa ?? gross - fee;
   return { gross, fee, net };
 }
 
+/** A Pakistan calendar date, `offset` days from today. */
 function isoToday(offset = 0): string {
-  const d = new Date();
-  d.setDate(d.getDate() + offset);
-  return d.toISOString().split('T')[0]!;
+  return new Date(Date.now() + 5 * 3_600_000 + offset * 86_400_000).toISOString().slice(0, 10);
 }
 
 export function isTodayBooking(b: Booking): boolean {
@@ -42,9 +39,9 @@ export function bookingDay(b: Booking): string {
   if (b.date === 'Today' || b.date === 'Tomorrow' || b.date === 'Yesterday') return b.date;
   if (b.date === isoToday()) return 'Today';
   if (b.date === isoToday(1)) return 'Tomorrow';
-  const d = new Date(b.date);
+  const d = new Date(`${b.date}T00:00:00Z`);
   if (Number.isNaN(d.getTime())) return b.date;
-  return d.toLocaleDateString('en-PK', { weekday: 'short', day: 'numeric', month: 'short' });
+  return d.toLocaleDateString('en-PK', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' });
 }
 
 export function bookingTime(b: Booking): string {
@@ -56,7 +53,7 @@ export function durationLabel(hours: number): string {
   return `${Number.isInteger(hours) ? hours : hours.toFixed(1)} h`;
 }
 
-export const PAST_STATUSES: BookingStatus[] = ['completed', 'cancelled', 'rejected', 'no_show', 'disputed'];
+export const PAST_STATUSES: BookingStatus[] = ['completed', 'cancelled', 'rejected', 'expired', 'no_show', 'disputed'];
 export const UPCOMING_STATUSES: BookingStatus[] = ['approved', 'active'];
 
 export function statusBadge(status: BookingStatus): { label: string; tone: BadgeTone; icon?: IconName } {
@@ -75,6 +72,8 @@ export function statusBadge(status: BookingStatus): { label: string; tone: Badge
       return { label: 'Declined', tone: 'danger' };
     case 'no_show':
       return { label: 'No-show', tone: 'warning' };
+    case 'expired':
+      return { label: 'Expired', tone: 'neutral' };
     case 'disputed':
       return { label: 'In dispute', tone: 'danger' };
     default:
@@ -144,13 +143,13 @@ export function ratePerUnit(paisa: number, unit: string): string {
 /** The next `count` days, starting today, for the availability calendar. */
 export function nextDays(count = 14) {
   return Array.from({ length: count }).map((_, i) => {
-    const d = new Date();
-    d.setDate(d.getDate() + i);
+    const iso = isoToday(i);
+    const d = new Date(`${iso}T00:00:00Z`);
     return {
-      isoDate: d.toISOString().split('T')[0]!,
-      dayName: d.toLocaleDateString('en-US', { weekday: 'short' }),
-      dayNum: d.getDate(),
-      monthName: d.toLocaleDateString('en-US', { month: 'short' }),
+      isoDate: iso,
+      dayName: d.toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short' }),
+      dayNum: d.getUTCDate(),
+      monthName: d.toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short' }),
       isToday: i === 0,
     };
   });

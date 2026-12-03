@@ -80,24 +80,6 @@ export function documentsFor(draft: Pick<ChargerListingDraft, 'isRentedProperty'
   return DOCUMENTS.filter((d) => d.group !== 'rental' || draft.isRentedProperty);
 }
 
-/** This build has no file picker yet: "uploads" insert these sample images. */
-export const SAMPLE_PHOTOS = [
-  'https://images.unsplash.com/photo-1593941707882-a5bba14938c7?w=600&auto=format&fit=crop',
-  'https://images.unsplash.com/photo-1563720223185-11003d516935?w=600&auto=format&fit=crop',
-  'https://images.unsplash.com/photo-1617788138017-80ad40651399?w=600&auto=format&fit=crop',
-  'https://images.unsplash.com/photo-1558494949-ef010cbdcc31?w=600&auto=format&fit=crop',
-];
-
-export const SAMPLE_DOCUMENTS: Record<DocKey, string> = {
-  cnicFront: 'https://images.unsplash.com/photo-1589829545856-d10d557cf95f?w=600&auto=format&fit=crop',
-  cnicBack: 'https://images.unsplash.com/photo-1589829545856-d10d557cf95f?w=600&auto=format&fit=crop',
-  selfie: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=600&auto=format&fit=crop',
-  utilityBill: 'https://images.unsplash.com/photo-1607604276583-eef5d076aa5f?w=600&auto=format&fit=crop',
-  chargerNameplatePhoto: 'https://images.unsplash.com/photo-1593941707882-a5bba14938c7?w=600&auto=format&fit=crop',
-  breakerPhoto: 'https://images.unsplash.com/photo-1558494949-ef010cbdcc31?w=600&auto=format&fit=crop',
-  landlordNoc: 'https://images.unsplash.com/photo-1450133064473-71024230f91b?w=600&auto=format&fit=crop',
-};
-
 export const MAX_PHOTOS = 8;
 export const MIN_PHOTOS = 3;
 

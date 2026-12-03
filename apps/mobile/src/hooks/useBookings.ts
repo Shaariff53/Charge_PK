@@ -1,16 +1,19 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { bookingRepository } from '@/services';
-import { Booking, BookingStatus } from '@/types';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { PaymentMethod } from '@charge-pk/shared';
+import { bookingRepository, type BookingSlot } from '@/services';
 import { useAppStore } from '@/store/appStore';
 
-export function useBookings() {
-  const user = useAppStore((state) => state.user);
+/** The user's bookings for their current role: as a driver, or for their chargers as a host. */
+export function useBookings(role?: 'driver' | 'host') {
   const activeRole = useAppStore((state) => state.activeRole);
-  const userId = user?.id || 'usr-901';
-
+  const userId = useAppStore((state) => state.user?.id);
+  const r = role ?? activeRole;
   return useQuery({
-    queryKey: ['bookings', userId, activeRole],
-    queryFn: () => bookingRepository.getBookings(userId, activeRole),
+    queryKey: ['bookings', userId, r],
+    queryFn: () => bookingRepository.getBookings(r),
+    enabled: !!userId,
+    // Requests and replies arrive from the other side: keep the list fresh.
+    refetchInterval: 30_000,
   });
 }
 
@@ -19,66 +22,68 @@ export function useBooking(id: string | undefined) {
     queryKey: ['booking', id],
     queryFn: () => (id ? bookingRepository.getBookingById(id) : null),
     enabled: !!id,
+    refetchInterval: 15_000,
   });
+}
+
+export function useAvailability(chargerId: string | undefined, fromDate: string, days = 14) {
+  return useQuery({
+    queryKey: ['availability', chargerId, fromDate, days],
+    queryFn: () => bookingRepository.getAvailability(chargerId!, fromDate, days),
+    enabled: !!chargerId,
+  });
+}
+
+/** The server's price for a slot; null means nothing is chosen yet. */
+export function useQuote(slot: BookingSlot | null) {
+  return useQuery({
+    queryKey: ['quote', slot],
+    queryFn: () => bookingRepository.quote(slot!),
+    enabled: !!slot,
+    retry: false,
+  });
+}
+
+function useInvalidateBookings() {
+  const queryClient = useQueryClient();
+  return () => {
+    for (const key of ['bookings', 'booking', 'availability', 'notifications', 'earnings', 'activeSession']) {
+      queryClient.invalidateQueries({ queryKey: [key] });
+    }
+  };
 }
 
 export function useCreateBooking() {
-  const queryClient = useQueryClient();
+  const invalidate = useInvalidateBookings();
   return useMutation({
-    mutationFn: (newBooking: Omit<Booking, 'id' | 'createdAt' | 'updatedAt'>) =>
-      bookingRepository.createBooking(newBooking),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['bookings'] });
-    },
+    mutationFn: (input: BookingSlot & { paymentMethod: PaymentMethod }) => bookingRepository.createBooking(input),
+    onSuccess: invalidate,
   });
 }
 
-export function useUpdateBookingStatus() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({
-      id,
-      status,
-      extra,
-    }: {
-      id: string;
-      status: BookingStatus;
-      extra?: { cancelReason?: string; gateCode?: string; exactAddress?: string };
-    }) => bookingRepository.updateBookingStatus(id, status, extra),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['bookings'] });
-      queryClient.invalidateQueries({ queryKey: ['booking'] });
-    },
-  });
+export function useApproveBooking() {
+  const invalidate = useInvalidateBookings();
+  return useMutation({ mutationFn: (id: string) => bookingRepository.approve(id), onSuccess: invalidate });
+}
+
+export function useRejectBooking() {
+  const invalidate = useInvalidateBookings();
+  return useMutation({ mutationFn: ({ id, reason }: { id: string; reason?: string }) => bookingRepository.reject(id, reason), onSuccess: invalidate });
 }
 
 export function useCancelBooking() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, reason }: { id: string; reason: string }) =>
-      bookingRepository.cancelBooking(id, reason),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['bookings'] });
-      queryClient.invalidateQueries({ queryKey: ['booking'] });
-    },
-  });
+  const invalidate = useInvalidateBookings();
+  return useMutation({ mutationFn: ({ id, reason }: { id: string; reason: string }) => bookingRepository.cancelBooking(id, reason), onSuccess: invalidate });
 }
 
 export function useAddBookingReview() {
+  const invalidate = useInvalidateBookings();
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({
-      bookingId,
-      rating,
-      comment,
-    }: {
-      bookingId: string;
-      rating: number;
-      comment: string;
-    }) => bookingRepository.addReview(bookingId, rating, comment),
+    mutationFn: ({ bookingId, rating, comment }: { bookingId: string; rating: number; comment: string }) => bookingRepository.addReview(bookingId, rating, comment),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['bookings'] });
-      queryClient.invalidateQueries({ queryKey: ['booking'] });
+      invalidate();
+      queryClient.invalidateQueries({ queryKey: ['charger'] });
     },
   });
 }

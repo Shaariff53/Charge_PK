@@ -25,7 +25,8 @@ export type BookingStatus =
   | 'active'
   | 'completed'
   | 'disputed'
-  | 'no_show';
+  | 'no_show'
+  | 'expired';
 
 export type PaymentMethodType = 'raast' | 'jazzcash' | 'easypaisa' | 'card';
 export type PaymentMethod = PaymentMethodType;
@@ -85,6 +86,23 @@ export interface HostCharger {
   }[];
   createdAt: string; // ISO 8601
   updatedAt: string; // ISO 8601
+  /** Every plug the charger has (connectorType is the first). */
+  connectors?: ChargerConnectorType[];
+  /** Bay fee per hour and the shortest booking the host takes. */
+  parkingPerHourPaisa?: number;
+  minBookingMinutes?: number;
+  /** True for Charge.pk-reviewed listings (every listing drivers can see). */
+  paused?: boolean;
+  /** Owner's view only. */
+  reviewMessage?: string | null;
+  reviewNotes?: Record<string, string> | null;
+  photoIds?: string[];
+  documents?: Record<string, string>;
+  /** Owner's view only: private instructions drivers get after the host accepts. */
+  accessInstructions?: string;
+  exactCoordinates?: { lat: number; lng: number };
+  /** Raw opening hours per weekday (operatingHours is the display form). */
+  schedule?: Record<string, { enabled: boolean; start: string; end: string }>;
 }
 
 export interface PayoutRecord {
@@ -142,14 +160,20 @@ export interface CatalogVehicle {
 }
 
 export interface VerificationDocument {
+  /** Local preview of the picked image. */
   uri: string;
+  /** The uploaded file (purpose kyc_document). */
+  fileId?: string;
   status: 'pending' | 'approved' | 'rejected';
   reason?: string;
   updatedAt: string;
 }
 
 export interface ChargerPhoto {
+  /** Local preview of the picked image. */
   uri: string;
+  /** The uploaded file (purpose charger_photo). */
+  fileId?: string;
   gpsStamp?: string;
   timestamp: string;
 }
@@ -172,10 +196,11 @@ export interface ChargerListingDraft {
   area: string;
   street: string;
   houseNo: string;
+  /** Where the charger is; null until the host sets it. */
   coordinates: {
     lat: number;
     lng: number;
-  };
+  } | null;
   parkingType: 'driveway' | 'garage' | 'street' | 'shared';
   accessInstructions: string;
   accessType: '24_7' | 'restricted';
@@ -261,30 +286,53 @@ export interface Booking {
   recurringDays?: string[];
   createdAt: string; // ISO 8601
   updatedAt: string; // ISO 8601
+  /** Exact start and end (ISO 8601); date/startTime/endTime are their Pakistan-time display forms. */
+  startAt?: string;
+  endAt?: string;
+  /** Whether the signed-in user is this booking's driver or host. */
+  viewerRole?: UserRole;
+  driverName?: string;
+  /** Bay, energy and overstay: estimated until the session ends, then final. */
+  priceLines?: { bayPaisa: number; energyPaisa: number; overstayPaisa: number };
+  isFinal?: boolean;
+  parkingPerHourPaisa?: number;
+  overstayPerHourPaisa?: number;
+  meter?: { startKwh: number | null; endKwh: number | null; startedAt: string | null; endedAt: string | null };
+  /** Online payments are not live yet: no money has been taken. */
+  paymentStatus?: 'not_charged';
+  unreadMessages?: number;
+  cancelledBy?: UserRole | null;
+  rejectReason?: string | null;
+  hostReply?: string | null;
 }
 
+/**
+ * A charging session in progress: a confirmed booking whose start meter reading has been
+ * entered. Home chargers do not report live power, so the energy is known when the end
+ * reading is entered.
+ */
 export interface ChargingSession {
   id: string;
-  bookingId?: string;
+  bookingId: string;
   chargerId: string;
   chargerName: string;
   hostName: string;
   driverId: string;
   vehicleName: string;
-  startedAt: string; // ISO 8601
-  durationSeconds: number;
-  energyKwh: number;
-  targetKwh: number;
-  currentPowerKw: number;
-  batteryPercentage: number;
-  currentCostPaisa: number;
+  /** When the start reading was entered (ISO 8601). */
+  startedAt: string;
+  startMeterKwh: number;
+  /** When the booking ends (ISO 8601). Overstay is charged after a 15-minute grace period. */
+  endAt: string;
+  estimatedKwh: number;
+  batteryKwh: number;
+  powerKw: number;
   ratePerKwhPaisa: number;
-  solarPercentage?: number;
-  powerGrid?: string;
-  voltageVolts?: number;
-  amperageAmps?: number;
-  gridFrequencyHz?: number;
-  status: 'charging' | 'paused' | 'completed' | 'disputed';
+  parkingPerHourPaisa: number;
+  overstayPerHourPaisa: number;
+  /** Bay fee for the booked time (already fixed). */
+  bayPaisa: number;
+  status: 'charging';
 }
 
 export interface NotificationItem {

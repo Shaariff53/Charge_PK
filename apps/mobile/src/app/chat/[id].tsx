@@ -1,9 +1,8 @@
-import React, { useMemo, useRef, useState } from 'react';
-import { Linking, Pressable, ScrollView, useWindowDimensions, View, type ScrollViewInstance } from 'react-native';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Pressable, ScrollView, useWindowDimensions, View, type ScrollViewInstance } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { CONTACT, isLiveContactEnabled } from '@/config/contact';
 import { useBooking } from '@/hooks/useBookings';
-import { useChatMessages, useSendMessage } from '@/hooks/useChat';
+import { useChatMessages, useMarkChatRead, useSendMessage } from '@/hooks/useChat';
 import { useTranslation } from '@/locales/i18n';
 import { useAppStore } from '@/store/appStore';
 import type { Booking, BookingStatus, ChatMessage } from '@/types';
@@ -18,7 +17,6 @@ import {
   EmptyState,
   ErrorState,
   Icon,
-  IconButton,
   makeStyles,
   Row,
   Screen,
@@ -40,6 +38,7 @@ const STATUS: Record<BookingStatus, { label: string; tone: BadgeTone }> = {
   rejected: { label: 'Declined', tone: 'danger' },
   disputed: { label: 'In dispute', tone: 'warning' },
   no_show: { label: 'No-show', tone: 'danger' },
+  expired: { label: 'Expired', tone: 'neutral' },
 };
 
 const QUICK_REPLIES = {
@@ -50,9 +49,9 @@ const QUICK_REPLIES = {
 /** "Open": can send. "Locked": waiting for the host to approve. "Ended": history only. */
 type ChatMode = 'open' | 'locked' | 'ended';
 
+/** Messages work while a booking is live (a request can be discussed before it is accepted). */
 function chatMode(status: BookingStatus): ChatMode {
-  if (status === 'approved' || status === 'active') return 'open';
-  if (status === 'pending') return 'locked';
+  if (status === 'pending' || status === 'approved' || status === 'active') return 'open';
   return 'ended';
 }
 
@@ -82,9 +81,15 @@ export default function ChatScreen() {
   const firstLayout = useRef(true);
 
   const mode: ChatMode = booking ? chatMode(booking.status) : 'locked';
-  const counterpartRole = activeRole === 'host' ? 'Driver' : 'Host';
-  const counterpartName =
-    activeRole === 'host' ? (booking?.driverId === 'usr-901' ? 'Hamza Khan' : 'Guest driver') : booking?.hostName || 'Host';
+  const viewerIsHost = booking ? booking.viewerRole === 'host' : activeRole === 'host';
+  const counterpartRole = viewerIsHost ? 'Driver' : 'Host';
+  const counterpartName = (viewerIsHost ? booking?.driverName : booking?.hostName) || counterpartRole;
+  const markRead = useMarkChatRead();
+  const unreadFromOther = messages.some((m) => !m.isRead);
+  useEffect(() => {
+    if (bookingId && unreadFromOther) markRead.mutate(bookingId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bookingId, unreadFromOther]);
 
   const groups = useMemo(() => groupByDay(messages, (m) => m.createdAt), [messages]);
 
@@ -102,40 +107,11 @@ export default function ChatScreen() {
     }
   };
 
-  const callCounterpart = () => {
-    AppHaptics.impactMedium();
-    if (!isLiveContactEnabled()) {
-      toast({ message: 'Calling is not available in this test version yet.', tone: 'warning' });
-      return;
-    }
-    Linking.openURL(`tel:${CONTACT.whatsappNumber}`).catch(() => toast({ message: 'Calling is not available on this device.', tone: 'danger' }));
-  };
-
-  const whatsappCounterpart = () => {
-    AppHaptics.impactMedium();
-    if (!isLiveContactEnabled()) {
-      toast({ message: 'WhatsApp is not available in this test version yet.', tone: 'warning' });
-      return;
-    }
-    const text = encodeURIComponent(`Assalam-o-Alaikum! About Charge.pk booking ${bookingId} at ${booking?.chargerName ?? 'your charger'}.`);
-    Linking.openURL(`https://wa.me/${CONTACT.whatsappInternational}?text=${text}`).catch(() =>
-      toast({ message: 'Could not open WhatsApp.', tone: 'danger' })
-    );
-  };
-
   const header = (
     <TopBar
       back
       title={booking ? counterpartName : sentenceCase(tr('chat.title'))}
       subtitle={booking ? counterpartRole : undefined}
-      actions={
-        booking && mode === 'open' ? (
-          <>
-            <IconButton icon="call-outline" accessibilityLabel={`Call ${counterpartName}`} onPress={callCounterpart} />
-            <IconButton icon="logo-whatsapp" accessibilityLabel={`WhatsApp ${counterpartName}`} onPress={whatsappCounterpart} />
-          </>
-        ) : null
-      }
     />
   );
 
@@ -202,17 +178,6 @@ export default function ChatScreen() {
         </View>
         <Icon name="chevron-forward" size="sm" tone="tertiary" />
       </Pressable>
-      {mode === 'open' && booking.gateCode ? (
-        <View style={styles.gate}>
-          <Icon name="key-outline" size="sm" tone="secondary" />
-          <Text variant="footnote" tone="secondary" style={{ flex: 1 }}>
-            {sentenceCase(tr('chat.gateCodeNotice'))}
-          </Text>
-          <Text variant="subhead" weight="semibold" tabular selectable>
-            {booking.gateCode}
-          </Text>
-        </View>
-      ) : null}
     </View>
   );
 

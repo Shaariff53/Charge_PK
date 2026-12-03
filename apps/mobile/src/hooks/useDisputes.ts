@@ -1,33 +1,34 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { DisputeBody, ListingReportBody, SupportRequestBody } from '@charge-pk/shared';
 import { disputeRepository } from '@/services';
 import { useAppStore } from '@/store/appStore';
-import { DisputeReport } from '@/types';
 
 export function useDisputes() {
-  const user = useAppStore((state) => state.user);
-  const userId = user?.id || 'usr-901';
-
-  return useQuery({
-    queryKey: ['disputes', userId],
-    queryFn: () => disputeRepository.getDisputes(userId),
-  });
+  const userId = useAppStore((state) => state.user?.id);
+  return useQuery({ queryKey: ['disputes', userId], queryFn: () => disputeRepository.getDisputes(), enabled: !!userId });
 }
 
 export function useCreateDispute() {
   const queryClient = useQueryClient();
-  const user = useAppStore((state) => state.user);
-
   return useMutation({
-    mutationFn: (report: Omit<DisputeReport, 'id' | 'status' | 'createdAt' | 'reportedByUserId'>) => {
-      const reportedByUserId = user?.id || 'usr-901';
-      return disputeRepository.createDispute({
-        ...report,
-        reportedByUserId,
-      });
-    },
+    mutationFn: (report: DisputeBody) => disputeRepository.createDispute(report),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['disputes'] });
-      queryClient.invalidateQueries({ queryKey: ['bookings'] });
+      queryClient.invalidateQueries({ queryKey: ['notifications'] });
     },
+  });
+}
+
+export function useReportListing() {
+  return useMutation({
+    mutationFn: ({ chargerId, ...report }: ListingReportBody & { chargerId: string }) => disputeRepository.reportListing(chargerId, report),
+  });
+}
+
+export function useContactSupport() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (request: SupportRequestBody) => disputeRepository.contactSupport(request),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['notifications'] }),
   });
 }

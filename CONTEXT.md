@@ -7,6 +7,14 @@
 > **Last Verified:** November 24, 2026  
 > **Build Health:** Strict TypeScript Pass (0 errors) | Expo Doctor (20/20 passed) | Production Web Export (40 bundles)
 
+> **Update, December 1, 2026: the app runs entirely on the real API.** All in-app mock repositories and demo data were removed
+> (`src/services/mock/`, `src/data/mockData.ts`, `EXPO_PUBLIC_API_SERVICES`, the `123456` demo code). Chargers, vehicles, bookings,
+> charging sessions (start and end meter readings), reviews, booking chat, disputes, listing reports, support requests, notifications,
+> host earnings and payouts, and photo and document uploads all go through `apps/api` (endpoints in `apps/api/README.md`). The first
+> seven listings are loaded into the database with `npm run db:seed -w apps/api`. Sections below that describe mocks are historical.
+> Not live yet: online payments (the payment choice is recorded, nothing is charged until merchant accounts exist), SMS delivery,
+> push notifications, live readings from smart (OCPP) chargers, and automatic payouts (the team sends payouts manually).
+
 > **Update, November 29, 2026:** the repository is now a monorepo. The app described below lives in `apps/mobile/` (all `src/...` paths are relative to it), the backend has started in `apps/api/`, and shared schemas are in `packages/shared/`. Login (phone OTP, tokens, sessions) and user profile endpoints exist, and the app's login uses them when `EXPO_PUBLIC_API_SERVICES` includes `auth`. All other services still use mock repositories.
 
 ---
@@ -730,15 +738,10 @@ Client environment variables are declared in `.env.example` and accessed via `sr
 |---|---|---|---|---|
 | `EXPO_PUBLIC_APP_ENV` | String | `development`, `staging`, `production` | `production` | Deployment runtime tier |
 | `EXPO_PUBLIC_API_URL` | String | URL | `https://api.charge.pk/v1` | Production backend API gateway |
-| `EXPO_PUBLIC_API_SERVICES` | String | Comma list: `auth`, `chargers`, `bookings`, `vehicles`, `sessions`, `payouts`, `chat`, `disputes` | must include `auth` | Services served by the real API; all others use in-memory mocks. Replaced `EXPO_PUBLIC_ENABLE_MOCK_DATA`, which was never read. |
-| `EXPO_PUBLIC_RAAST_ENABLED` | Boolean | `true`, `false` | `true` | Flags Raast payment option availability |
 | `EXPO_PUBLIC_MAP_STYLE_URL` | String | MapLibre style URL | OpenFreeMap `positron` | Web map style, light theme (phones use Apple/Google Maps) |
 | `EXPO_PUBLIC_MAP_STYLE_URL_DARK` | String | MapLibre style URL | OpenFreeMap `dark` | Web map style, dark theme |
-| `EXPO_PUBLIC_DEFAULT_CITY` | String | City name | `Lahore` | Default GPS centering city |
-| `EXPO_PUBLIC_COMMISSION_RATE` | Number | Float string | `0.12` | Platform commission rate (12%) |
-| `EXPO_PUBLIC_ENABLE_DEV_OTP` | Boolean | `true`, `false` | `false` | Permits test OTP bypass (`123456`) for mock login only; the real API never accepts a fixed code |
 
-### Development OTP Security Gating
+### Development OTP Security Gating (removed December 2026: there is no demo code; codes come from the API)
 The dev OTP bypass (`123456`) and the "Dev Code: 123456" visual chip in `src/app/(auth)/otp.tsx` are strictly gated by `isDevOtpAllowed()` in `src/config/env.ts`:
 ```typescript
 export const isDevOtpAllowed = (): boolean => {
@@ -842,12 +845,13 @@ The following items are outside the frontend scope and must be implemented by th
 
 - [ ] **Production Backend Services:**
   - [ ] REST API endpoints conforming to `src/services/interfaces/`
-  - [ ] PostgreSQL / PostGIS database schema migrations
-  - [ ] Spatial queries for charger radius search (`ST_DWithin`)
+  - [x] PostgreSQL / PostGIS database schema migrations (`apps/api/src/db/migrations`)
+  - [x] Spatial queries for charger radius search (`ST_DWithin`, nearest first): `GET /v1/chargers`
+  - [x] Charger listings with staff review, approximate public location and edit locks (`apps/api/README.md`)
 - [ ] **Authentication & SMS:**
   - [ ] SMS Gateway integration for Pakistan (+92 MSISDNs)
-  - [ ] JWT authentication, token refresh, and session revocation
-  - [ ] Rate-limiting on OTP requests (maximum 3 requests per 10 minutes per IP/MSISDN)
+  - [x] JWT authentication, token refresh, and session revocation
+  - [x] Rate-limiting on OTP requests (maximum 3 requests per 10 minutes per IP/MSISDN)
 - [ ] **Financial Settlement Engine:**
   - [ ] Raast P2M / P2P API integration for host payouts
   - [ ] JazzCash and EasyPaisa merchant payment callbacks

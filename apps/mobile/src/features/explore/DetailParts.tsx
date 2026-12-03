@@ -71,6 +71,16 @@ export function PhotoCarousel({ photos, name, height = 248 }: { photos: string[]
     ref.current?.scrollTo({ x: next * width, animated: true });
     setIndex(next);
   };
+  if (photos.length === 0) {
+    return (
+      <View style={[styles.carousel, { height, alignItems: 'center', justifyContent: 'center', gap: t.space.sm }]} accessibilityLabel={`No photos of ${name} yet`}>
+        <Icon name="image-outline" size="xl" tone="tertiary" />
+        <Text variant="footnote" tone="tertiary">
+          No photos yet
+        </Text>
+      </View>
+    );
+  }
   return (
     <View style={[styles.carousel, { height }]} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
       {width > 0 ? (
@@ -200,7 +210,7 @@ export function ReportSheet({
       visible={visible}
       onClose={onClose}
       title="Report this listing"
-      subtitle="Our team reviews every report within 2 hours."
+      subtitle="Our team reviews every report."
       footer={
         <Button
           title="Send report"

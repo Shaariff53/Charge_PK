@@ -8,8 +8,8 @@ import { Button, EmptyState, ErrorState, IconButton, Row, Stack, Text, makeStyle
 import { ChargerCard, ChargerCardSkeleton } from '@/features/explore/ChargerCard';
 import { FilterChips, SearchBar } from '@/features/explore/FilterBar';
 import { MapSheet } from '@/features/explore/MapSheet';
-import { DEFAULT_FILTERS, activeFilterCount, applyFilters, formatKm, type ExploreFilters } from '@/features/explore/chargerUtils';
-import { DEFAULT_USER_LOCATION, distanceKm, fitCamera, type LatLng } from '@/features/explore/geo';
+import { DEFAULT_FILTERS, activeFilterCount, applyFilters, formatKm, hasDistance, type ExploreFilters } from '@/features/explore/chargerUtils';
+import { CITY_CENTERS, distanceKm, fitCamera, type LatLng } from '@/features/explore/geo';
 
 export interface ExploreScreenProps {
   chargers: HostCharger[];
@@ -33,6 +33,7 @@ export function ExploreScreen({ chargers, defaultVehicle, isLoading, isError, on
   const { width } = useWindowDimensions();
   const wide = width >= WIDE;
   const favorites = useAppStore((s) => s.favorites);
+  const profileCity = useAppStore((s) => s.user?.city);
   const { coords, requestPermission, loading: locating } = useUserLocation();
 
   const mapRef = useRef<MapHandle>(null);
@@ -47,15 +48,18 @@ export function ExploreScreen({ chargers, defaultVehicle, isLoading, isError, on
   const pendingLocate = useRef(false);
   const sheetY = useState(() => new Animated.Value(2000))[0];
 
-  const user: LatLng = coords ? { lat: coords.latitude, lng: coords.longitude } : DEFAULT_USER_LOCATION;
+  // Where we measure from: the phone's real location, or (until location is on) the centre of the
+  // driver's city. Distances and the "you are here" dot only show for a real location.
+  const here: LatLng | null = coords ? { lat: coords.latitude, lng: coords.longitude } : null;
+  const user: LatLng = here ?? CITY_CENTERS[profileCity ?? ''] ?? CITY_CENTERS.Lahore!;
 
   const results = useMemo(() => {
     const list = applyFilters(chargers, filters, defaultVehicle, favorites).map((c) => ({
       charger: c,
       // Real distance once we know where the phone is; otherwise the listing's distance from the saved area.
-      km: coords ? distanceKm({ lat: coords.latitude, lng: coords.longitude }, c.coordinates) : c.distanceKm,
+      km: coords ? distanceKm({ lat: coords.latitude, lng: coords.longitude }, c.coordinates) : -1,
     }));
-    return list.sort((a, b) => a.km - b.km);
+    return coords ? list.sort((a, b) => a.km - b.km) : list.sort((a, b) => a.charger.name.localeCompare(b.charger.name));
   }, [chargers, filters, defaultVehicle, favorites, coords]);
 
   const resultChargers = useMemo(() => results.map((r) => r.charger), [results]);
@@ -112,7 +116,7 @@ export function ExploreScreen({ chargers, defaultVehicle, isLoading, isError, on
     if (!granted) {
       pendingLocate.current = false;
       toast({ message: 'Location is off, so the map shows your saved area. Turn on location to see chargers around you.', tone: 'warning', icon: 'locate-outline' });
-      mapRef.current?.centerOn(DEFAULT_USER_LOCATION, 0.012);
+      mapRef.current?.centerOn(user, 0.012);
     }
   };
 
@@ -141,9 +145,11 @@ export function ExploreScreen({ chargers, defaultVehicle, isLoading, isError, on
       : selected
         ? 'Selected on the map'
         : results[0]
-          ? where
-            ? `${where}, nearest ${formatKm(results[0].km)} away`
-            : `Nearest is ${formatKm(results[0].km)} away`
+          ? hasDistance(results[0].km)
+            ? where
+              ? `${where}, nearest ${formatKm(results[0].km)} away`
+              : `Nearest is ${formatKm(results[0].km)} away`
+            : `${results.length} ${results.length === 1 ? 'charger' : 'chargers'}${where ? ` ${where.toLowerCase()}` : ''} · turn on location for distances`
           : where
             ? `${where} with these filters`
             : 'None with these filters';
@@ -219,7 +225,7 @@ export function ExploreScreen({ chargers, defaultVehicle, isLoading, isError, on
       chargers={resultChargers}
       selectedId={selectedId}
       onSelect={selectOnMap}
-      userLocation={user}
+      userLocation={here}
       insets={mapInsets}
       initialCamera={(size, insets) => fitCamera(nearbyPoints(chargers), size, insets)}
     />

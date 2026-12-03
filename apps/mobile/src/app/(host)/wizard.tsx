@@ -19,7 +19,10 @@ import {
 } from '@/ui';
 import { useTranslation } from '@/locales/i18n';
 import type { ChargerListingDraft } from '@/types';
-import { DraftService } from '@/services/draftService';
+import { DraftService, draftToListing } from '@/services/draftService';
+import { chargerRepository } from '@/services';
+import { useAppStore } from '@/store/appStore';
+import { useQueryClient } from '@tanstack/react-query';
 import { Notice, WizardFormContext, type AnchorTarget, type WizardFormValue } from '@/features/host-wizard/form';
 import { REVIEW_STEP, STEPS, TOTAL_STEPS } from '@/features/host-wizard/meta';
 import { firstErrorField, validateStep, type FieldErrors } from '@/features/host-wizard/validation';
@@ -60,6 +63,9 @@ export default function ChargerListingWizard() {
   const { language } = useTranslation();
   const lang: 'en' | 'ur' = language === 'ur' ? 'ur' : 'en';
 
+  const user = useAppStore((s) => s.user);
+  const owner = useRef({ id: user?.id, city: user?.city });
+  const queryClient = useQueryClient();
   const [draft, setDraft] = useState<ChargerListingDraft | null>(null);
   const [step, setStep] = useState(1);
   const [errors, setErrors] = useState<FieldErrors>({});
@@ -79,7 +85,7 @@ export default function ChargerListingWizard() {
 
   useEffect(() => {
     let alive = true;
-    DraftService.loadDraft().then((saved) => {
+    DraftService.loadDraft(owner.current.id, owner.current.city).then((saved) => {
       if (!alive) return;
       const resumeAt = saved.currentStep >= 1 && saved.currentStep <= TOTAL_STEPS ? saved.currentStep : 1;
       setDraft(saved);
@@ -246,11 +252,16 @@ export default function ChargerListingWizard() {
     setSubmitting(true);
     pendingSave.current = null;
     try {
-      const submitted = await DraftService.submitDraft({ ...draft, currentStep: REVIEW_STEP });
-      setDraft(submitted);
+      // Send the listing to Charge.pk; closed dates are added once it exists.
+      const created = await chargerRepository.createCharger(draftToListing(draft));
+      for (const day of draft.blockedDates) {
+        await chargerRepository.setDateBlocked(created.id, day, true).catch(() => undefined);
+      }
+      await DraftService.clearDraft();
+      for (const key of ['hostChargers', 'hostCharger', 'notifications']) queryClient.invalidateQueries({ queryKey: [key] });
       setDirty(false);
       disablePrevention();
-      toast({ message: 'Listing submitted. We will let you know when it is reviewed.', tone: 'success' });
+      toast({ message: 'Listing submitted. Our team reviews it and lets you know by notification.', tone: 'success', duration: 5000 });
       router.replace('/(host)/verification');
     } catch (e) {
       toast({ message: e instanceof Error && e.message ? e.message : 'Could not submit your listing. Please try again.', tone: 'danger' });

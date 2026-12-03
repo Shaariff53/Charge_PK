@@ -2,11 +2,15 @@ import type { ChargerConnectorType, EVVehicle, HostCharger, PaymentMethodType } 
 import type { BadgeTone, IconName } from '@/ui';
 
 /** A vehicle can use a charger when the connectors match. CCS 2 inlets also take a Type 2 (AC) plug. */
-export function isCompatible(charger: Pick<HostCharger, 'connectorType'>, vehicle?: Pick<EVVehicle, 'connectorType'> | null): boolean {
+export function isCompatible(charger: Pick<HostCharger, 'connectorType' | 'connectors'>, vehicle?: Pick<EVVehicle, 'connectorType'> | null): boolean {
   if (!vehicle) return true;
-  if (charger.connectorType === vehicle.connectorType) return true;
-  return vehicle.connectorType === 'CCS 2' && charger.connectorType === 'Type 2';
+  const plugs = charger.connectors ?? [charger.connectorType];
+  if (plugs.includes(vehicle.connectorType)) return true;
+  return vehicle.connectorType === 'CCS 2' && plugs.includes('Type 2');
 }
+
+/** Distances are only known once the phone's location is; unknown ones are negative. */
+export const hasDistance = (km: number | null | undefined): km is number => typeof km === 'number' && km >= 0;
 
 export function formatKm(km: number): string {
   if (km < 1) return `${Math.max(50, Math.round((km * 1000) / 50) * 50)} m`;
@@ -32,16 +36,11 @@ export function availability(charger: Pick<HostCharger, 'available'>): { label: 
     : { label: 'In use', tone: 'warning', icon: 'time' };
 }
 
-export function solarShare(charger: Pick<HostCharger, 'isSolarNetMetered' | 'solarPercentage'>): number | null {
-  if (!charger.isSolarNetMetered) return null;
-  return charger.solarPercentage ?? null;
-}
-
 /* ---------- Filters ---------- */
 
-export const CITY_OPTIONS = ['all', 'Lahore', 'Karachi', 'Islamabad', 'M-2 Motorway'] as const;
+export const CITY_OPTIONS = ['all', 'Lahore', 'Karachi', 'Islamabad', 'Rawalpindi', 'Faisalabad', 'Multan', 'Peshawar', 'M-2 Corridor'] as const;
 export type CityFilter = (typeof CITY_OPTIONS)[number];
-export const cityLabel = (c: CityFilter) => (c === 'all' ? 'All cities' : c);
+export const cityLabel = (c: CityFilter) => (c === 'all' ? 'All cities' : c === 'M-2 Corridor' ? 'M-2 Motorway' : c);
 
 export interface ExploreFilters {
   query: string;
@@ -86,8 +85,8 @@ export function applyFilters(
   const q = f.query.trim().toLowerCase();
   return chargers.filter((c) => {
     if (f.city !== 'all') {
-      if (f.city === 'M-2 Motorway') {
-        if (!c.isM2MotorwayCorridor && c.city !== 'M-2 Motorway') return false;
+      if (f.city === 'M-2 Corridor') {
+        if (!c.isM2MotorwayCorridor) return false;
       } else if (c.city.toLowerCase() !== f.city.toLowerCase()) return false;
     }
     if (q) {

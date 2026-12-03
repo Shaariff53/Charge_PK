@@ -1,55 +1,43 @@
-import { useEffect } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { sessionRepository } from '@/services';
 import { useAppStore } from '@/store/appStore';
 
+/**
+ * The driver's charging session in progress (a booking with a start meter reading),
+ * and the actions to start one and to finish it with the end reading.
+ */
 export function useActiveSession() {
   const queryClient = useQueryClient();
-  const user = useAppStore((state) => state.user);
-  const userId = user?.id || 'usr-901';
+  const userId = useAppStore((state) => state.user?.id);
+  const isDriver = useAppStore((state) => state.activeRole === 'driver');
 
   const sessionQuery = useQuery({
     queryKey: ['activeSession', userId],
-    queryFn: () => sessionRepository.getActiveSession(userId),
-    refetchInterval: 3000, // Poll every 3 seconds for live telemetry
+    queryFn: () => sessionRepository.getActiveSession(),
+    enabled: !!userId && isDriver,
+    // The host may enter the end reading: notice when the session finishes.
+    refetchInterval: 20_000,
   });
 
-  // Background ticker simulation when session is active
-  const sessionId = sessionQuery.data?.id;
-  const sessionStatus = sessionQuery.data?.status;
-  useEffect(() => {
-    if (!sessionId || sessionStatus !== 'charging') return;
+  const refresh = () => {
+    for (const key of ['activeSession', 'bookings', 'booking', 'notifications', 'earnings']) queryClient.invalidateQueries({ queryKey: [key] });
+  };
 
-    const interval = setInterval(async () => {
-      const updated = await sessionRepository.simulateTick(sessionId);
-      if (updated) {
-        queryClient.setQueryData(['activeSession', userId], updated);
-      }
-    }, 1500);
-
-    return () => clearInterval(interval);
-  }, [sessionId, sessionStatus, queryClient, userId]);
-
-  const startSessionMutation = useMutation({
-    mutationFn: sessionRepository.startSession.bind(sessionRepository),
-    onSuccess: (data) => {
-      queryClient.setQueryData(['activeSession', userId], data);
-    },
+  const start = useMutation({
+    mutationFn: ({ bookingId, meterKwh }: { bookingId: string; meterKwh: number }) => sessionRepository.startSession(bookingId, meterKwh),
+    onSuccess: refresh,
   });
-
-  const stopSessionMutation = useMutation({
-    mutationFn: (sessionId: string) => sessionRepository.stopSession(sessionId),
-    onSuccess: () => {
-      queryClient.setQueryData(['activeSession', userId], null);
-      queryClient.invalidateQueries({ queryKey: ['bookings'] });
-    },
+  const finish = useMutation({
+    mutationFn: ({ bookingId, meterKwh }: { bookingId: string; meterKwh: number }) => sessionRepository.finishSession(bookingId, meterKwh),
+    onSuccess: refresh,
   });
 
   return {
     session: sessionQuery.data ?? null,
     isLoading: sessionQuery.isLoading,
-    startSession: startSessionMutation.mutateAsync,
-    stopSession: stopSessionMutation.mutateAsync,
-    isStopping: stopSessionMutation.isPending,
+    startSession: start.mutateAsync,
+    finishSession: finish.mutateAsync,
+    isStarting: start.isPending,
+    isFinishing: finish.isPending,
   };
 }

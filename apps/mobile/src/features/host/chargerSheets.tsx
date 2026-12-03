@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { useToggleBlockDate, useUpdateCharger } from '@/hooks/useChargers';
+import { useSetDateBlocked, useUpdateCharger } from '@/hooks/useChargers';
 import type { HostCharger } from '@/types';
 import {
   Button,
@@ -29,6 +29,7 @@ export function EditChargerSheet({ charger, onClose }: { charger: HostCharger | 
   const update = useUpdateCharger();
   const [name, setName] = useState('');
   const [rate, setRate] = useState(65);
+  const [bay, setBay] = useState(100);
   const [idle, setIdle] = useState(150);
   const [parking, setParking] = useState('');
   const [rules, setRules] = useState<string[]>([]);
@@ -43,15 +44,18 @@ export function EditChargerSheet({ charger, onClose }: { charger: HostCharger | 
     if (charger) {
       setName(charger.name);
       setRate(charger.ratePerKwhPaisa / 100);
+      setBay((charger.parkingPerHourPaisa ?? 10_000) / 100);
       setIdle(charger.unattendedFeePaisa / 100);
-      setParking(charger.parkingInfo || '');
-      setRules(charger.houseRules || ['Strictly park inside designated bay']);
+      setParking(charger.accessInstructions ?? '');
+      setRules(charger.houseRules ?? []);
       setNewRule('');
       setTried(false);
     }
   }
 
   const nameError = name.trim().length < 3 ? 'Give your charger a name of at least 3 letters.' : null;
+  // A live listing's name, place and hardware were checked by our team, so they are fixed.
+  const nameLocked = charger?.status === 'approved';
 
   const addRule = () => {
     const r = newRule.trim();
@@ -67,17 +71,21 @@ export function EditChargerSheet({ charger, onClose }: { charger: HostCharger | 
       await update.mutateAsync({
         id: charger.id,
         updates: {
-          name: name.trim(),
-          ratePerKwhPaisa: Math.round(rate * 100),
-          unattendedFeePaisa: Math.round(idle * 100),
-          parkingInfo: parking.trim(),
+          ...(nameLocked || name.trim() === charger.name ? {} : { name: name.trim() }),
+          pricing: {
+            energyPerKwhPaisa: Math.round(rate * 100),
+            parkingPerHourPaisa: Math.round(bay * 100),
+            overstayPerHourPaisa: Math.round(idle * 100),
+            minBookingMinutes: charger.minBookingMinutes ?? 60,
+          },
+          accessInstructions: parking.trim(),
           houseRules: rules,
         },
       });
       onClose();
       toast({ message: 'Charger details saved.', tone: 'success' });
-    } catch {
-      toast({ message: 'Could not save the charger. Try again.', tone: 'danger' });
+    } catch (err: unknown) {
+      toast({ message: err instanceof Error ? err.message : 'Could not save the charger. Try again.', tone: 'danger' });
     }
   };
 
@@ -94,24 +102,29 @@ export function EditChargerSheet({ charger, onClose }: { charger: HostCharger | 
         value={name}
         onChangeText={setName}
         placeholder="e.g. DHA Phase 5 Solar EV Bay"
-        error={tried ? nameError : null}
-        maxLength={60}
+        error={tried && !nameLocked ? nameError : null}
+        helper={nameLocked ? 'Checked by our team, so it cannot change on a live listing. Contact support to rename it.' : undefined}
+        editable={!nameLocked}
+        maxLength={80}
       />
       <Stack gap="md">
         <Text variant="label">Pricing</Text>
-        <Stepper label="Price per kWh" value={rate} onChange={setRate} min={40} max={150} step={5} format={(v) => `₨ ${v}`} />
-        <Stepper label="Idle fee" value={idle} onChange={setIdle} min={50} max={500} step={25} format={(v) => `₨ ${v}/h`} />
+        <Stepper label="Energy per kWh" value={rate} onChange={setRate} min={20} max={250} step={5} format={(v) => `₨ ${v}`} />
+        <Stepper label="Bay per hour" value={bay} onChange={setBay} min={50} max={1000} step={25} format={(v) => `₨ ${v}`} />
+        <Stepper label="Overstay per hour" value={idle} onChange={setIdle} min={0} max={500} step={25} format={(v) => `₨ ${v}`} />
         <Text variant="footnote" tone="tertiary">
-          The idle fee is charged per hour when a car stays plugged in after charging ends.
+          New prices apply to new bookings. Overstay is charged after a 15-minute grace period when a car stays past its booking.
         </Text>
       </Stack>
       <TextField
-        label="Parking instructions"
+        label="Access instructions"
         optional
+        helper="Private: drivers see these only once you accept their booking."
         value={parking}
         onChangeText={setParking}
-        placeholder="e.g. Park on the left of the porch. Cable provided."
+        placeholder="e.g. Gate code 4421. Park on the left of the porch. Cable provided."
         multiline
+        maxLength={1000}
       />
       <Stack gap="sm">
         <Text variant="label">House rules</Text>
@@ -164,7 +177,7 @@ export function CalendarSheet({ charger, onClose }: { charger: HostCharger | nul
   const t = useTheme();
   const styles = useStyles();
   const toast = useToast();
-  const toggleBlock = useToggleBlockDate();
+  const setBlocked = useSetDateBlocked();
   const update = useUpdateCharger();
   const [pendingDate, setPendingDate] = useState<string | null>(null);
   const days = nextDays(14);
@@ -177,7 +190,7 @@ export function CalendarSheet({ charger, onClose }: { charger: HostCharger | nul
     setPendingDate(iso);
     try {
       AppHaptics.selection();
-      await toggleBlock.mutateAsync({ chargerId: charger.id, date: iso });
+      await setBlocked.mutateAsync({ chargerId: charger.id, date: iso, blocked: !blocked.includes(iso) });
     } catch {
       toast({ message: 'Could not update blocked dates. Try again.', tone: 'danger' });
     } finally {

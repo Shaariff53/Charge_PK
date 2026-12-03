@@ -1,8 +1,13 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { ChargerListingDraft, ChargerStatus, VerificationDocument } from '@/types';
-import { ENV } from '@/config/env';
+import { COMMISSION_BPS, type CreateChargerBody, type VerificationDocuments } from '@charge-pk/shared';
+import type { ChargerListingDraft } from '@/types';
+import { connectorCode } from './api/mappers';
 
-const DRAFT_STORAGE_KEY = 'charge_pk_listing_draft_v1';
+/**
+ * The listing wizard's draft, kept on the phone until the host submits it to the API.
+ * (v2: drafts from older builds held sample images instead of uploads, so they are not reused.)
+ */
+const DRAFT_STORAGE_KEY = 'charge_pk_listing_draft_v2';
 
 export const DEFAULT_SCHEDULE = {
   monday: { enabled: true, startTime: '08:00', endTime: '22:00' },
@@ -10,247 +15,166 @@ export const DEFAULT_SCHEDULE = {
   wednesday: { enabled: true, startTime: '08:00', endTime: '22:00' },
   thursday: { enabled: true, startTime: '08:00', endTime: '22:00' },
   friday: { enabled: true, startTime: '08:00', endTime: '22:00' },
-  saturday: { enabled: true, startTime: '09:00', endTime: '23:00' },
-  sunday: { enabled: true, startTime: '09:00', endTime: '23:00' },
+  saturday: { enabled: true, startTime: '09:00', endTime: '22:00' },
+  sunday: { enabled: true, startTime: '09:00', endTime: '22:00' },
 };
 
-export function createInitialDraft(hostId = 'usr-901'): ChargerListingDraft {
+/** An empty listing: the host fills in every detail about their own charger. */
+export function createInitialDraft(hostId = '', city = ''): ChargerListingDraft {
   return {
     id: `draft-${Date.now()}`,
     hostId,
     currentStep: 1,
     status: 'draft',
     lastSavedAt: new Date().toISOString(),
-
-    // Step 1: Basics
-    name: 'DHA Phase 5 Solar EV Bay',
-    description:
-      'High-speed 11kW Type 2 home charger powered by a 15kW on-grid solar system. Safe gated driveway with shaded parking.',
-    photos: [
-      {
-        uri: 'https://images.unsplash.com/photo-1593941707882-a5bba14938c7?w=600&auto=format&fit=crop',
-        gpsStamp: '31.4682° N, 74.4093° E (DHA Lahore)',
-        timestamp: '2026-11-17T14:30:00Z',
-      },
-      {
-        uri: 'https://images.unsplash.com/photo-1563720223185-11003d516935?w=600&auto=format&fit=crop',
-        gpsStamp: '31.4682° N, 74.4093° E (DHA Lahore)',
-        timestamp: '2026-11-17T14:31:00Z',
-      },
-      {
-        uri: 'https://images.unsplash.com/photo-1617788138017-80ad40651399?w=600&auto=format&fit=crop',
-        gpsStamp: '31.4682° N, 74.4093° E (DHA Lahore)',
-        timestamp: '2026-11-17T14:32:00Z',
-      },
-    ],
-
-    // Step 2: Location
-    city: 'Lahore',
-    area: 'DHA Phase 5, Sector C',
-    street: 'Street 14, Main Boulevard',
-    houseNo: 'House 24-B',
-    coordinates: {
-      lat: 31.4682,
-      lng: 74.4093,
-    },
+    name: '',
+    description: '',
+    photos: [],
+    city,
+    area: '',
+    street: '',
+    houseNo: '',
+    coordinates: null,
     parkingType: 'driveway',
-    accessInstructions:
-      'Inform DHA Sector C security checkpost that you are visiting 24-B for verified EV charging. Driveway is on the left.',
-    accessType: '24_7',
-    isGatedCommunity: true,
-
-    // Step 3: Hardware
-    brand: 'Wallbox Pulsar Plus',
-    model: 'Type 2 3-Phase Smart',
+    accessInstructions: '',
+    accessType: 'restricted',
+    isGatedCommunity: false,
+    brand: '',
+    model: '',
     hardwareType: 'wallbox',
     currentType: 'AC',
     connectors: ['Type 2'],
-    powerKw: 11,
-    phase: 'three',
+    powerKw: 7.4,
+    phase: 'single',
     cableTethered: true,
-    ocppSmart: true,
-
-    // Step 4: Compatible Vehicles
+    ocppSmart: false,
     compatibilityMode: 'all_compatible',
-    selectedVehicleIds: ['byd-atto-3', 'deepal-s07', 'mg4-ev', 'honri-ve'],
-
-    // Step 5: Energy & Safety
-    isSolar: true,
-    solarCapacityKw: 15,
-    hasBackupPower: true,
-    earthingConfirmed: true,
-    breakerConfirmed: true,
-    electricianInstalled: true,
-    safetyAcknowledged: true,
-
-    // Step 6: Pricing
-    pricePerHourPkr: 150,
-    pricePerKwhPkr: 65,
-    idleFeePerHourPkr: 120,
+    selectedVehicleIds: [],
+    isSolar: false,
+    solarCapacityKw: undefined,
+    hasBackupPower: false,
+    earthingConfirmed: false,
+    breakerConfirmed: false,
+    electricianInstalled: false,
+    safetyAcknowledged: false,
+    pricePerHourPkr: 100,
+    pricePerKwhPkr: 60,
+    idleFeePerHourPkr: 100,
     minBookingHours: 1,
-    commissionRate: ENV.COMMISSION_RATE || 0.12,
-
-    // Step 7: Availability
+    commissionRate: COMMISSION_BPS / 10_000,
     schedule: DEFAULT_SCHEDULE,
     blockedDates: [],
-    bookingMode: 'instant',
+    bookingMode: 'manual',
     bufferMinutes: 15,
-
-    // Step 8: Verification Documents
     isRentedProperty: false,
-    cnicFront: {
-      uri: 'https://images.unsplash.com/photo-1589829545856-d10d557cf95f?w=600&auto=format&fit=crop',
-      status: 'pending',
-      updatedAt: new Date().toISOString(),
+  };
+}
+
+/** The API's listing body from a finished draft. Uploads must have finished (every file has an id). */
+export function draftToListing(d: ChargerListingDraft): CreateChargerBody {
+  if (!d.coordinates) throw new Error('Set where the charger is first.');
+  const doc = (key: 'cnicFront' | 'cnicBack' | 'utilityBill' | 'selfie' | 'landlordNoc' | 'chargerNameplatePhoto' | 'breakerPhoto') => d[key]?.fileId;
+  const documents: VerificationDocuments = {
+    cnicFront: doc('cnicFront') ?? '',
+    cnicBack: doc('cnicBack') ?? '',
+    utilityBill: doc('utilityBill') ?? '',
+    ...(doc('selfie') ? { selfie: doc('selfie') } : {}),
+    ...(d.isRentedProperty && doc('landlordNoc') ? { landlordNoc: doc('landlordNoc') } : {}),
+    ...(doc('chargerNameplatePhoto') ? { chargerNameplatePhoto: doc('chargerNameplatePhoto') } : {}),
+    ...(doc('breakerPhoto') ? { breakerPhoto: doc('breakerPhoto') } : {}),
+  };
+  const day = (k: keyof typeof DEFAULT_SCHEDULE) => {
+    const v = d.schedule[k] ?? DEFAULT_SCHEDULE[k];
+    return { enabled: v.enabled, start: v.startTime, end: v.endTime === '24:00' ? '23:59' : v.endTime };
+  };
+  return {
+    name: d.name.trim(),
+    description: d.description.trim(),
+    city: d.city as CreateChargerBody['city'],
+    area: d.area.trim(),
+    street: d.street.trim(),
+    houseNo: d.houseNo.trim(),
+    location: { lat: Math.round(d.coordinates.lat * 1e6) / 1e6, lng: Math.round(d.coordinates.lng * 1e6) / 1e6 },
+    accessType: d.accessType,
+    isGatedCommunity: d.isGatedCommunity,
+    brand: d.brand.trim(),
+    model: d.model.trim(),
+    hardwareType: d.hardwareType,
+    currentType: d.currentType,
+    connectors: d.connectors.map((c) => connectorCode(c)).filter((c): c is NonNullable<typeof c> => !!c),
+    powerKw: d.powerKw,
+    phase: d.phase,
+    cableTethered: d.cableTethered,
+    ocppSmart: d.ocppSmart,
+    isSolar: d.isSolar,
+    solarCapacityKw: d.isSolar ? (d.solarCapacityKw ?? null) : null,
+    hasBackupPower: d.hasBackupPower,
+    safety: {
+      earthingConfirmed: d.earthingConfirmed as true,
+      breakerConfirmed: d.breakerConfirmed as true,
+      safetyAcknowledged: d.safetyAcknowledged as true,
+      electricianInstalled: d.electricianInstalled,
     },
-    cnicBack: {
-      uri: 'https://images.unsplash.com/photo-1589829545856-d10d557cf95f?w=600&auto=format&fit=crop',
-      status: 'pending',
-      updatedAt: new Date().toISOString(),
+    documents,
+    parkingType: d.parkingType,
+    accessInstructions: d.accessInstructions.trim(),
+    pricing: {
+      energyPerKwhPaisa: Math.round((d.pricePerKwhPkr ?? 60) * 100),
+      parkingPerHourPaisa: Math.round(d.pricePerHourPkr * 100),
+      overstayPerHourPaisa: Math.round(d.idleFeePerHourPkr * 100),
+      minBookingMinutes: Math.min(480, Math.max(30, Math.round(d.minBookingHours * 2) * 30)),
     },
-    selfie: {
-      uri: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=600&auto=format&fit=crop',
-      status: 'pending',
-      updatedAt: new Date().toISOString(),
+    schedule: {
+      monday: day('monday'),
+      tuesday: day('tuesday'),
+      wednesday: day('wednesday'),
+      thursday: day('thursday'),
+      friday: day('friday'),
+      saturday: day('saturday'),
+      sunday: day('sunday'),
     },
-    utilityBill: {
-      uri: 'https://images.unsplash.com/photo-1607604276583-eef5d076aa5f?w=600&auto=format&fit=crop',
-      status: 'pending',
-      updatedAt: new Date().toISOString(),
-    },
-    chargerNameplatePhoto: {
-      uri: 'https://images.unsplash.com/photo-1593941707882-a5bba14938c7?w=600&auto=format&fit=crop',
-      status: 'pending',
-      updatedAt: new Date().toISOString(),
-    },
-    breakerPhoto: {
-      uri: 'https://images.unsplash.com/photo-1558494949-ef010cbdcc31?w=600&auto=format&fit=crop',
-      status: 'pending',
-      updatedAt: new Date().toISOString(),
-    },
+    instantBook: d.bookingMode === 'instant',
+    bufferMinutes: Math.min(120, Math.max(0, d.bufferMinutes)),
+    amenities: [],
+    houseRules: [],
+    photoIds: d.photos.map((p) => p.fileId).filter((id): id is string => !!id),
   };
 }
 
 export class DraftService {
-  /**
-   * Load draft from AsyncStorage, or create initial draft if none exists.
-   */
-  static async loadDraft(): Promise<ChargerListingDraft> {
+  /** The saved draft, or a new empty one. */
+  static async loadDraft(hostId = '', city = ''): Promise<ChargerListingDraft> {
     try {
       const raw = await AsyncStorage.getItem(DRAFT_STORAGE_KEY);
-      if (raw) {
-        return JSON.parse(raw);
-      }
-    } catch (e) {
-      console.error('Failed to load draft from storage:', e);
+      if (raw) return JSON.parse(raw) as ChargerListingDraft;
+    } catch {
+      // A damaged draft is replaced by a new one below.
     }
-    const initial = createInitialDraft();
+    const initial = createInitialDraft(hostId, city);
     await this.saveDraft(initial);
     return initial;
   }
 
-  /**
-   * Persist draft updates to AsyncStorage immediately.
-   */
   static async saveDraft(draft: ChargerListingDraft): Promise<void> {
     try {
-      const updated = {
-        ...draft,
-        lastSavedAt: new Date().toISOString(),
-      };
-      await AsyncStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify(updated));
-    } catch (e) {
-      console.error('Failed to save draft:', e);
+      await AsyncStorage.setItem(DRAFT_STORAGE_KEY, JSON.stringify({ ...draft, lastSavedAt: new Date().toISOString() }));
+    } catch {
+      // Saving is best effort: the wizard keeps the draft in memory.
     }
   }
 
-  /**
-   * Transition draft to 'submitted' / 'in_review'.
-   */
-  static async submitDraft(draft: ChargerListingDraft): Promise<ChargerListingDraft> {
-    const submittedDraft: ChargerListingDraft = {
-      ...draft,
-      status: 'submitted',
-      lastSavedAt: new Date().toISOString(),
-    };
-    await this.saveDraft(submittedDraft);
-    return submittedDraft;
+  /** The saved draft, or null when there is none (does not create one). */
+  static async peekDraft(): Promise<ChargerListingDraft | null> {
+    try {
+      const raw = await AsyncStorage.getItem(DRAFT_STORAGE_KEY);
+      return raw ? (JSON.parse(raw) as ChargerListingDraft) : null;
+    } catch {
+      return null;
+    }
   }
 
-  /**
-   * Simulate a verification status change for testing (in_review, changes_requested, approved, rejected, suspended).
-   */
-  static async setStatus(
-    status: ChargerStatus,
-    reasons?: Record<string, string>
-  ): Promise<ChargerListingDraft> {
-    const draft = await this.loadDraft();
-    draft.status = status;
-    draft.rejectionReasons = reasons;
-
-    if (status === 'changes_requested' && reasons) {
-      // Mark specific documents as rejected with reason
-      if (reasons.utilityBill && draft.utilityBill) {
-        draft.utilityBill.status = 'rejected';
-        draft.utilityBill.reason = reasons.utilityBill;
-      }
-      if (reasons.breakerPhoto && draft.breakerPhoto) {
-        draft.breakerPhoto.status = 'rejected';
-        draft.breakerPhoto.reason = reasons.breakerPhoto;
-      }
-      if (reasons.cnicFront && draft.cnicFront) {
-        draft.cnicFront.status = 'rejected';
-        draft.cnicFront.reason = reasons.cnicFront;
-      }
-    } else if (status === 'approved') {
-      // Mark all documents approved
-      ['cnicFront', 'cnicBack', 'selfie', 'utilityBill', 'chargerNameplatePhoto', 'breakerPhoto'].forEach(
-        (key) => {
-          const doc = (draft as any)[key] as VerificationDocument | undefined;
-          if (doc) doc.status = 'approved';
-        }
-      );
-    }
-
-    await this.saveDraft(draft);
-    return draft;
-  }
-
-  /**
-   * Re-upload a rejected document and resubmit for review.
-   */
-  static async resubmitRejectedDoc(
-    docKey: keyof ChargerListingDraft,
-    newUri: string
-  ): Promise<ChargerListingDraft> {
-    const draft = await this.loadDraft();
-    const doc = (draft as any)[docKey] as VerificationDocument | undefined;
-    if (doc) {
-      doc.uri = newUri;
-      doc.status = 'pending';
-      doc.reason = undefined;
-      doc.updatedAt = new Date().toISOString();
-    }
-
-    // Check if any other doc is still rejected
-    const hasRemainingRejections = Object.values(draft).some(
-      (v) => v && typeof v === 'object' && (v as VerificationDocument).status === 'rejected'
-    );
-
-    if (!hasRemainingRejections) {
-      draft.status = 'in_review';
-    }
-
-    await this.saveDraft(draft);
-    return draft;
-  }
-
-  /**
-   * Reset or clear draft to start fresh.
-   */
-  static async clearDraft(): Promise<ChargerListingDraft> {
-    const fresh = createInitialDraft();
-    await this.saveDraft(fresh);
-    return fresh;
+  /** Forget the draft (after it has been submitted, or when the host starts over). */
+  static async clearDraft(): Promise<void> {
+    await AsyncStorage.removeItem(DRAFT_STORAGE_KEY);
   }
 }

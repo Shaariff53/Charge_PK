@@ -1,5 +1,4 @@
 import { useEffect } from 'react';
-import { isApiService } from '@/config/env';
 import { authRepository } from '@/services';
 import { authSession } from '@/services/api/authSession';
 import { setSessionEndedHandler } from '@/services/api/httpClient';
@@ -29,14 +28,13 @@ export function useSessionBootstrap(): void {
     let cancelled = false;
     (async () => {
       await waitForHydration();
-      if (!isApiService('auth')) return;
 
       await authSession.clearIfFreshInstall();
       const store = useAppStore.getState();
       const hasSession = Boolean(await authSession.getRefreshToken());
 
       if (!hasSession) {
-        // Saved UI state from mock mode or an older install, with no real session behind it.
+        // Saved UI state from an older install, with no real session behind it.
         if (store.isSignedIn || store.user) store.logout();
         return;
       }

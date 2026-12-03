@@ -1,6 +1,6 @@
 import React, { useCallback, useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { useUpdateBookingStatus } from '@/hooks/useBookings';
+import { useApproveBooking, useRejectBooking } from '@/hooks/useBookings';
 import { formatPaisa, type Booking } from '@/types';
 import {
   Avatar,
@@ -210,7 +210,8 @@ export function DeclineSheet({ booking, reason, onReason, onClose, onConfirm, lo
 export function useRequestActions() {
   const confirm = useConfirm();
   const toast = useToast();
-  const update = useUpdateBookingStatus();
+  const approveBooking = useApproveBooking();
+  const rejectBooking = useRejectBooking();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [declining, setDeclining] = useState<Booking | null>(null);
   const [reason, setReason] = useState<string>(DECLINE_REASONS[0]);
@@ -220,28 +221,23 @@ export function useRequestActions() {
       const name = driverName(b);
       const ok = await confirm({
         title: 'Approve this booking?',
-        message: `${name} gets your exact address and a gate code for ${bookingDay(b)}, ${bookingTime(b)}. You earn ${formatPaisa(bookingMoney(b).net)}.`,
+        message: `${name} gets your exact address and access instructions for ${bookingDay(b)}, ${bookingTime(b)}. You would earn about ${formatPaisa(bookingMoney(b).net)}.`,
         confirmLabel: 'Approve',
         icon: 'checkmark-circle-outline',
       });
       if (!ok) return;
       setBusyId(b.id);
       try {
-        const gateCode = `PK-${Math.floor(1000 + Math.random() * 9000)}`;
-        await update.mutateAsync({
-          id: b.id,
-          status: 'approved',
-          extra: { gateCode, exactAddress: 'House 24-B, Street 14, Sector C, DHA Phase 5, Lahore' },
-        });
+        await approveBooking.mutateAsync(b.id);
         AppHaptics.impactLight();
-        toast({ message: `Approved. Gate code ${gateCode} sent to ${name}.`, tone: 'success' });
-      } catch {
-        toast({ message: 'Could not approve the booking. Check your connection and try again.', tone: 'danger' });
+        toast({ message: `Approved. ${name} can now see your address and access instructions.`, tone: 'success' });
+      } catch (err: unknown) {
+        toast({ message: err instanceof Error ? err.message : 'Could not approve the booking. Try again.', tone: 'danger' });
       } finally {
         setBusyId(null);
       }
     },
-    [confirm, toast, update]
+    [confirm, toast, approveBooking]
   );
 
   const startDecline = useCallback((b: Booking) => {
@@ -254,11 +250,11 @@ export function useRequestActions() {
     const b = declining;
     setBusyId(b.id);
     try {
-      await update.mutateAsync({ id: b.id, status: 'rejected', extra: { cancelReason: reason } });
+      await rejectBooking.mutateAsync({ id: b.id, reason });
       setDeclining(null);
-      toast({ message: `Declined. ${driverName(b)} has been told and fully refunded.`, tone: 'neutral' });
-    } catch {
-      toast({ message: 'Could not decline the booking. Try again.', tone: 'danger' });
+      toast({ message: `Declined. ${driverName(b)} has been told.`, tone: 'neutral' });
+    } catch (err: unknown) {
+      toast({ message: err instanceof Error ? err.message : 'Could not decline the booking. Try again.', tone: 'danger' });
     } finally {
       setBusyId(null);
     }

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useBookings } from '@/hooks/useBookings';
-import { useHostChargers, useToggleChargerAvailability } from '@/hooks/useChargers';
+import { useHostChargers, useSetChargerPaused } from '@/hooks/useChargers';
 import type { Booking, HostCharger } from '@/types';
 import {
   Badge,
@@ -38,7 +38,7 @@ export const HostChargersScreen: React.FC = () => {
   const toast = useToast();
   const { data: chargers = [], isLoading, isError, refetch, isRefetching } = useHostChargers();
   const { data: bookings = [] } = useBookings();
-  const toggleAvailabilityMutation = useToggleChargerAvailability();
+  const setPaused = useSetChargerPaused();
   const params = useLocalSearchParams<{ tab?: string }>();
 
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -55,7 +55,7 @@ export const HostChargersScreen: React.FC = () => {
   const handleToggleOnline = async (charger: HostCharger) => {
     setTogglingId(charger.id);
     try {
-      await toggleAvailabilityMutation.mutateAsync(charger.id);
+      await setPaused.mutateAsync({ id: charger.id, paused: charger.available });
       toast({
         message: charger.available ? `${charger.name} is paused. Drivers cannot book it.` : `${charger.name} is accepting bookings.`,
         tone: charger.available ? 'neutral' : 'success',

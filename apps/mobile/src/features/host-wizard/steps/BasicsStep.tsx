@@ -1,25 +1,24 @@
 import React, { useState } from 'react';
-import { Image, Pressable, View } from 'react-native';
-import { Badge, Icon, IconButton, Stack, Text, TextField, makeStyles, useTheme, useToast } from '@/ui';
-import { FieldError, FieldLabel, Notice, StepHeading, useWizardForm, type StepProps } from '../form';
-import { MAX_PHOTOS, MIN_PHOTOS, SAMPLE_PHOTOS, STEPS } from '../meta';
+import { ActivityIndicator, Image, Pressable, View } from 'react-native';
+import { Badge, Icon, IconButton, Stack, Text, TextField, makeStyles, useTheme } from '@/ui';
+import { FieldError, FieldLabel, StepHeading, useWizardForm, type StepProps } from '../form';
+import { MAX_PHOTOS, MIN_PHOTOS, STEPS } from '../meta';
+import { useUploader } from '../upload';
 
 export function BasicsStep({ draft, update }: StepProps) {
   const t = useTheme();
   const styles = useStyles();
-  const toast = useToast();
+  const { busy, upload } = useUploader('charger_photo');
   const { errors, anchor } = useWizardForm();
   const [gridWidth, setGridWidth] = useState(0);
   const cols = gridWidth > 480 ? 4 : 3;
   const tile = gridWidth ? Math.floor((gridWidth - t.space.sm * (cols - 1)) / cols) : 0;
   const full = draft.photos.length >= MAX_PHOTOS;
 
-  const addPhoto = () => {
+  const addPhoto = async () => {
     if (full) return;
-    const uri = SAMPLE_PHOTOS[draft.photos.length % SAMPLE_PHOTOS.length]!;
-    const gpsStamp = `${draft.coordinates.lat.toFixed(4)}° N, ${draft.coordinates.lng.toFixed(4)}° E (${draft.city})`;
-    update({ photos: [...draft.photos, { uri, gpsStamp, timestamp: new Date().toISOString() }] });
-    toast({ message: 'Sample photo added. Real uploads are coming soon.', icon: 'image-outline' });
+    const uploaded = await upload('photo');
+    if (uploaded) update({ photos: [...draft.photos, { uri: uploaded.uri, fileId: uploaded.fileId, timestamp: new Date().toISOString() }] });
   };
 
   const removePhoto = (index: number) => update({ photos: draft.photos.filter((_, i) => i !== index) });
@@ -83,22 +82,20 @@ export function BasicsStep({ draft, update }: StepProps) {
           {tile > 0 && !full ? (
             <Pressable
               onPress={addPhoto}
+              disabled={!!busy}
               accessibilityRole="button"
-              accessibilityLabel="Add a sample photo"
-              accessibilityHint="Real uploads are coming soon. This adds a sample picture."
+              accessibilityLabel="Add a photo"
+              accessibilityHint="Choose a photo of the charger or parking spot from your phone."
               style={({ pressed }) => [styles.add, { width: tile, height: tile }, pressed && { backgroundColor: t.colors.surfaceMuted }]}
             >
-              <Icon name="camera-outline" size="lg" tone="primary" />
+              {busy ? <ActivityIndicator color={t.colors.primary} /> : <Icon name="camera-outline" size="lg" tone="primary" />}
               <Text variant="subhead" weight="semibold" tone="primary" align="center">
-                Add photo
+                {busy ? 'Uploading…' : 'Add photo'}
               </Text>
             </Pressable>
           ) : null}
         </View>
         <FieldError message={errors.photos} />
-        <Notice icon="information-circle-outline" tone="info">
-          Photo uploads are coming soon. For now, Add photo inserts a sample picture so you can try the whole flow.
-        </Notice>
       </View>
     </Stack>
   );

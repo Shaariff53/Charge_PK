@@ -1,42 +1,27 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { PayoutAccountBody } from '@charge-pk/shared';
 import { payoutRepository } from '@/services';
-import { PayoutAccount } from '@/types';
 import { useAppStore } from '@/store/appStore';
 
-export function usePayoutSummary() {
-  const user = useAppStore((state) => state.user);
-  const hostId = user?.id || 'host-101';
-
-  return useQuery({
-    queryKey: ['payoutSummary', hostId],
-    queryFn: () => payoutRepository.getPayoutSummary(hostId),
-  });
+/** The host's earnings from completed bookings, payout account and payout requests. */
+export function useEarnings() {
+  const userId = useAppStore((state) => state.user?.id);
+  const isHost = useAppStore((state) => state.user?.roles.includes('host') ?? false);
+  return useQuery({ queryKey: ['earnings', userId], queryFn: () => payoutRepository.getEarnings(), enabled: !!userId && isHost });
 }
 
 export function useUpdatePayoutAccount() {
   const queryClient = useQueryClient();
-  const user = useAppStore((state) => state.user);
-  const hostId = user?.id || 'host-101';
-
   return useMutation({
-    mutationFn: (account: PayoutAccount) =>
-      payoutRepository.updatePayoutAccount(hostId, account),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['payoutSummary', hostId] });
-    },
+    mutationFn: (account: PayoutAccountBody) => payoutRepository.updatePayoutAccount(account),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['earnings'] }),
   });
 }
 
 export function useRequestPayout() {
   const queryClient = useQueryClient();
-  const user = useAppStore((state) => state.user);
-  const hostId = user?.id || 'host-101';
-
   return useMutation({
-    mutationFn: (amountPaisa: number) =>
-      payoutRepository.requestPayout(hostId, amountPaisa),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['payoutSummary', hostId] });
-    },
+    mutationFn: (amountPaisa: number) => payoutRepository.requestPayout(amountPaisa),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['earnings'] }),
   });
 }

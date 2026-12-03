@@ -1,24 +1,26 @@
 import React from 'react';
-import { Image, View } from 'react-native';
-import { Badge, Button, Icon, Stack, Text, badgeColors, makeStyles, useTheme, useToast } from '@/ui';
+import { ActivityIndicator, Image, View } from 'react-native';
+import { Badge, Button, Icon, Stack, Text, badgeColors, makeStyles, useTheme } from '@/ui';
 import type { ChargerListingDraft, VerificationDocument } from '@/types';
 import { FieldError, FormGroup, Notice, RowsCard, StepHeading, SwitchRow, useWizardForm, type StepProps } from '../form';
-import { DOCUMENTS, SAMPLE_DOCUMENTS, STEPS, type DocumentMeta } from '../meta';
+import { DOCUMENTS, STEPS, type DocumentMeta } from '../meta';
+import { useUploader } from '../upload';
 
 export function DocumentsStep({ draft, update }: StepProps) {
-  const toast = useToast();
   const { errors, anchor } = useWizardForm();
+  const { busy, upload } = useUploader('kyc_document');
 
-  const addSample = (meta: DocumentMeta) => {
-    const doc: VerificationDocument = { uri: SAMPLE_DOCUMENTS[meta.key], status: 'pending', updatedAt: new Date().toISOString() };
+  const add = async (meta: DocumentMeta) => {
+    const uploaded = await upload(meta.key);
+    if (!uploaded) return;
+    const doc: VerificationDocument = { uri: uploaded.uri, fileId: uploaded.fileId, status: 'pending', updatedAt: new Date().toISOString() };
     update({ [meta.key]: doc } as Partial<ChargerListingDraft>);
-    toast({ message: `Sample image added for ${meta.title}. Real uploads are coming soon.`, icon: 'image-outline' });
   };
 
   const rows = (group: DocumentMeta['group']) =>
     DOCUMENTS.filter((d) => d.group === group).map((meta) => (
       <View key={meta.key} ref={anchor(meta.key)}>
-        <DocumentRow meta={meta} doc={draft[meta.key]} error={errors[meta.key]} onAdd={() => addSample(meta)} />
+        <DocumentRow meta={meta} doc={draft[meta.key]} error={errors[meta.key]} uploading={busy === meta.key} disabled={!!busy} onAdd={() => add(meta)} />
       </View>
     ));
 
@@ -26,8 +28,8 @@ export function DocumentsStep({ draft, update }: StepProps) {
     <Stack gap="xxxl">
       <StepHeading title={STEPS[7].title} helper={STEPS[7].helper} />
 
-      <Notice icon="information-circle-outline" tone="info" title="Uploads are coming soon">
-        This preview cannot pick files yet. Each Add button inserts a sample image so you can finish the flow.
+      <Notice icon="lock-closed-outline" tone="info" title="Private and secure">
+        Only you and the Charge.pk verification team can open these files. Drivers never see them.
       </Notice>
 
       <FormGroup title="Your identity">
@@ -54,16 +56,16 @@ export function DocumentsStep({ draft, update }: StepProps) {
   );
 }
 
-function DocumentRow({ meta, doc, error, onAdd }: { meta: DocumentMeta; doc?: VerificationDocument; error?: string; onAdd: () => void }) {
+function DocumentRow({ meta, doc, error, uploading, disabled, onAdd }: { meta: DocumentMeta; doc?: VerificationDocument; error?: string; uploading?: boolean; disabled?: boolean; onAdd: () => void }) {
   const t = useTheme();
   const styles = useStyles();
-  const added = !!doc?.uri;
+  const added = !!doc?.fileId;
   const c = badgeColors(t, added ? 'success' : error ? 'danger' : 'neutral');
   return (
     <View style={styles.row}>
       <View style={styles.top}>
         {added ? (
-          <Image source={{ uri: doc!.uri }} style={styles.thumb} accessibilityLabel={`${meta.title}, sample image`} />
+          <Image source={{ uri: doc!.uri }} style={styles.thumb} accessibilityLabel={`${meta.title}, uploaded`} />
         ) : (
           <View style={[styles.thumb, styles.iconWrap, { backgroundColor: c.bg }]}>
             <Icon name={meta.icon} size="md" color={c.fg} />
@@ -79,14 +81,19 @@ function DocumentRow({ meta, doc, error, onAdd }: { meta: DocumentMeta; doc?: Ve
         </View>
       </View>
       <View style={styles.bottom}>
-        <Badge label={added ? 'Sample added' : 'Not added'} tone={added ? 'success' : error ? 'danger' : 'neutral'} dot style={{ alignSelf: 'center' }} />
+        {uploading ? (
+          <ActivityIndicator color={t.colors.primary} style={{ alignSelf: 'center' }} />
+        ) : (
+          <Badge label={added ? 'Uploaded' : 'Not added'} tone={added ? 'success' : error ? 'danger' : 'neutral'} dot style={{ alignSelf: 'center' }} />
+        )}
         <Button
-          title={added ? 'Replace' : 'Add sample'}
-          icon={added ? 'refresh' : 'add'}
+          title={added ? 'Replace' : 'Add photo'}
+          icon={added ? 'refresh' : 'camera-outline'}
           variant={added ? 'outline' : 'secondary'}
           size="sm"
+          disabled={disabled}
           onPress={onAdd}
-          accessibilityLabel={`${added ? 'Replace' : 'Add'} ${meta.title} with a sample image`}
+          accessibilityLabel={`${added ? 'Replace' : 'Add'} ${meta.title}`}
         />
       </View>
       {error ? (

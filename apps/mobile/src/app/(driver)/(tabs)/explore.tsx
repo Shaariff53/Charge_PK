@@ -13,7 +13,7 @@ export default function DriverExploreRoute() {
   const defaultVehicle = vehicles.find((v) => v.isDefault) || vehicles[0];
 
   return (
-    <Screen header={<AppHeader unreadCount={2} />} scroll={false} padded={false} width="full">
+    <Screen header={<AppHeader />} scroll={false} padded={false} width="full">
       <ExploreScreen
         chargers={chargers}
         defaultVehicle={defaultVehicle}

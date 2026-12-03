@@ -1,38 +1,23 @@
-import { useQuery } from '@tanstack/react-query';
-import { chargerRepository, bookingRepository } from '@/services';
-import { useAppStore } from '@/store/appStore';
+import { useBookings } from './useBookings';
+import { useHostChargers } from './useChargers';
+import { useEarnings } from './usePayouts';
 
+/** The host's real numbers: listings, booking requests, and earnings from completed sessions. */
 export function useHostDashboard() {
-  const user = useAppStore((state) => state.user);
-  const hostId = user?.id || 'host-101';
-
-  const chargersQuery = useQuery({
-    queryKey: ['hostChargers', hostId],
-    queryFn: () => chargerRepository.getHostChargers(hostId),
-  });
-
-  const bookingsQuery = useQuery({
-    queryKey: ['hostBookings', hostId],
-    queryFn: () => bookingRepository.getBookings(hostId, 'host'),
-  });
-
-  const chargers = chargersQuery.data || [];
-  const bookings = bookingsQuery.data || [];
-
-  // Aggregations in Paisa
-  const completedBookings = bookings.filter((b) => b.status === 'completed');
-  const totalEarningsPaisa = completedBookings.reduce((sum, b) => sum + b.totalCostPaisa, 4825000); // base Rs 48,250
-  const totalKwhDelivered = completedBookings.reduce((sum, b) => sum + b.estimatedKwh, 642.5);
-  const solarSavingsPaisa = Math.round(totalEarningsPaisa * 0.42); // estimated 42% solar net-metered profit
-  const pendingRequests = bookings.filter((b) => b.status === 'pending');
-
+  const chargersQuery = useHostChargers();
+  const bookingsQuery = useBookings('host');
+  const earningsQuery = useEarnings();
+  const chargers = chargersQuery.data ?? [];
+  const bookings = bookingsQuery.data ?? [];
+  const completed = bookings.filter((b) => b.status === 'completed');
   return {
     chargers,
     bookings,
-    pendingRequests,
-    totalEarningsPaisa,
-    totalKwhDelivered,
-    solarSavingsPaisa,
-    isLoading: chargersQuery.isLoading || bookingsQuery.isLoading,
+    pendingRequests: bookings.filter((b) => b.status === 'pending'),
+    /** What the host keeps from completed sessions (after the Charge.pk commission). */
+    totalEarningsPaisa: earningsQuery.data?.netPaisa ?? 0,
+    totalKwhDelivered: Math.round(completed.reduce((sum, b) => sum + b.estimatedKwh, 0) * 10) / 10,
+    completedCount: completed.length,
+    isLoading: chargersQuery.isLoading || bookingsQuery.isLoading || earningsQuery.isLoading,
   };
 }

@@ -1,12 +1,13 @@
 import React, { useState } from 'react';
 import { View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { useHostChargers } from '@/hooks/useChargers';
-import { usePayoutSummary, useRequestPayout } from '@/hooks/usePayouts';
+import type { PayoutDto } from '@charge-pk/shared';
+import { useHostCharger, useHostChargers } from '@/hooks/useChargers';
+import { useEarnings, useRequestPayout } from '@/hooks/usePayouts';
 import { useRoleSwitch } from '@/hooks/useRoleSwitch';
 import { useSignOut } from '@/hooks/useSignOut';
 import { useAppStore } from '@/store/appStore';
-import { formatPaisa, type HostCharger, type PayoutRecord } from '@/types';
+import { formatPaisa, type HostCharger } from '@/types';
 import {
   Avatar,
   Badge,
@@ -29,7 +30,7 @@ import {
 } from '@/ui';
 import { HostHeader } from '@/features/host/HostHeader';
 import { PayoutAccountSheet, ReplySheet } from '@/features/host/profileSheets';
-import { commissionPercent, maskAccount, maskAccountDetails, PAYOUT_METHOD_LABEL } from '@/features/host/format';
+import { commissionPercent, PAYOUT_METHOD_LABEL } from '@/features/host/format';
 
 type Review = NonNullable<HostCharger['reviewsList']>[number];
 
@@ -60,42 +61,48 @@ export const HostProfileScreen: React.FC = () => {
   const signOut = useSignOut();
   const { switchTo, switching } = useRoleSwitch();
 
-  const { data: payoutSummary, isLoading: isLoadingPayout, isError: payoutError, refetch: refetchPayout } = usePayoutSummary();
+  const { data: earnings, isLoading: isLoadingPayout, isError: payoutError, refetch: refetchPayout } = useEarnings();
   const { data: hostChargers = [] } = useHostChargers();
   const requestPayoutMutation = useRequestPayout();
 
+  // Reviews come with a listing's full details.
   const primaryCharger = hostChargers[0];
-  const reviewsList = primaryCharger?.reviewsList || [];
-  const account = payoutSummary?.payoutAccount;
+  const { data: primaryDetail } = useHostCharger(primaryCharger?.id);
+  const reviewsList = primaryDetail?.reviewsList ?? [];
+  const account = earnings?.account ?? null;
   const verification = verificationSummary(hostChargers);
 
   const [isEditAccountOpen, setIsEditAccountOpen] = useState(false);
   const [replyingReview, setReplyingReview] = useState<Review | null>(null);
 
-  const accountShort = account ? `${PAYOUT_METHOD_LABEL[account.method]} ${maskAccount(account.accountNumber)}` : 'your account';
+  const accountShort = account ? `${PAYOUT_METHOD_LABEL[account.method]} ${account.accountNumberMasked}` : 'your account';
 
   const handleWithdraw = async () => {
-    if (!payoutSummary || payoutSummary.availableBalancePaisa <= 0) {
+    if (!earnings || earnings.availablePaisa <= 0) {
       toast({ message: 'Nothing to withdraw yet. Earnings arrive here after each completed session.', tone: 'neutral' });
       return;
     }
-    const amount = formatPaisa(payoutSummary.availableBalancePaisa);
+    if (!account) {
+      setIsEditAccountOpen(true);
+      return;
+    }
+    if (earnings.availablePaisa < 50_000) {
+      toast({ message: 'The smallest payout is Rs 500. Your balance will get there after a few more sessions.', tone: 'neutral' });
+      return;
+    }
+    const amount = formatPaisa(earnings.availablePaisa);
     const ok = await confirm({
-      title: `Withdraw ${amount}?`,
-      message: `We send it to ${accountShort}${account ? ` (${account.accountTitle})` : ''}. It usually arrives within 10 minutes.`,
-      confirmLabel: 'Withdraw',
+      title: `Request ${amount}?`,
+      message: `The Charge.pk team sends it to ${accountShort} (${account.accountTitle}). You can follow it under Payout history.`,
+      confirmLabel: 'Request payout',
       icon: 'wallet-outline',
     });
     if (!ok) return;
     try {
-      const result = await requestPayoutMutation.mutateAsync(payoutSummary.availableBalancePaisa);
-      toast({
-        message: `${formatPaisa(result.amountPaisa)} sent to ${maskAccountDetails(result.accountDetails)}.${result.referenceNo ? ` Ref ${result.referenceNo}` : ''}`,
-        tone: 'success',
-        duration: 4500,
-      });
-    } catch {
-      toast({ message: 'Could not process the payout. Please try again later.', tone: 'danger' });
+      await requestPayoutMutation.mutateAsync(earnings.availablePaisa);
+      toast({ message: `Payout of ${amount} requested.`, tone: 'success', duration: 4500 });
+    } catch (err: unknown) {
+      toast({ message: err instanceof Error ? err.message : 'Could not request the payout. Please try again.', tone: 'danger' });
     }
   };
 
@@ -128,7 +135,7 @@ export const HostProfileScreen: React.FC = () => {
               </Text>
               <Row gap="sm" wrap style={{ rowGap: 6 }}>
                 {verification.label === 'Verified' ? <Badge label="Verified host" tone="primary" icon="shield-checkmark" /> : null}
-                {primaryCharger ? <Rating value={primaryCharger.rating} count={primaryCharger.reviewCount} /> : null}
+                {primaryCharger && primaryCharger.reviewCount > 0 ? <Rating value={primaryCharger.rating} count={primaryCharger.reviewCount} /> : null}
               </Row>
             </Stack>
           </Row>
@@ -139,17 +146,17 @@ export const HostProfileScreen: React.FC = () => {
           <SectionHeader title="Earnings" />
           {isLoadingPayout ? (
             <Skeleton height={220} radius={16} />
-          ) : payoutError || !payoutSummary ? (
+          ) : payoutError || !earnings ? (
             <Card>
               <ErrorState compact message="We could not load your earnings." onAction={() => refetchPayout()} />
             </Card>
           ) : (
             <BalanceCard
-              available={payoutSummary.availableBalancePaisa}
-              pending={payoutSummary.pendingBalancePaisa}
-              paid={payoutSummary.totalPaidPaisa}
-              gross={payoutSummary.grossEarnedPaisa}
-              fee={payoutSummary.commissionDeductedPaisa}
+              available={earnings.availablePaisa}
+              pending={earnings.pendingPayoutPaisa}
+              paid={earnings.paidOutPaisa}
+              gross={earnings.grossPaisa}
+              fee={earnings.commissionPaisa}
               destination={accountShort}
               withdrawing={requestPayoutMutation.isPending}
               onWithdraw={handleWithdraw}
@@ -172,7 +179,7 @@ export const HostProfileScreen: React.FC = () => {
                 title={account ? account.bankName || PAYOUT_METHOD_LABEL[account.method] : 'Add a payout account'}
                 subtitle={
                   account
-                    ? `${PAYOUT_METHOD_LABEL[account.method]} · ${account.method === 'raast' ? 'IBAN' : 'Mobile'} ${maskAccount(account.accountNumber)}
+                    ? `${PAYOUT_METHOD_LABEL[account.method]} · ${account.method === 'raast' ? 'Account' : 'Mobile'} ${account.accountNumberMasked}
 ${account.accountTitle}`
                     : 'Needed before you can withdraw'
                 }
@@ -189,15 +196,15 @@ ${account.accountTitle}`
           <SectionHeader title="Payout history" />
           {isLoadingPayout ? (
             <Skeleton height={180} radius={16} />
-          ) : (payoutSummary?.history ?? []).length === 0 ? (
+          ) : (earnings?.payouts ?? []).length === 0 ? (
             <Card variant="filled">
               <Text variant="callout" tone="secondary">
-                No payouts yet. Your first one appears here after you withdraw.
+                No payouts yet. Requests you make appear here with their status.
               </Text>
             </Card>
           ) : (
             <Card padding="none">
-              {(payoutSummary?.history ?? []).map((po, i) => (
+              {(earnings?.payouts ?? []).map((po, i) => (
                 <React.Fragment key={po.id}>
                   {i > 0 ? <Divider /> : null}
                   <PayoutRow payout={po} />
@@ -206,8 +213,8 @@ ${account.accountTitle}`
             </Card>
           )}
           <Text variant="footnote" tone="tertiary">
-            Charge.pk keeps a {commissionPercent}% fee on completed sessions. It covers 24/7 support, Raast transfer costs and the
-            ₨ 500,000 host damage protection.
+            Charge.pk keeps a {commissionPercent}% fee on each completed session; the rest is yours. Payouts are sent by the
+            Charge.pk team until automatic transfers are switched on.
           </Text>
         </Stack>
 
@@ -274,7 +281,7 @@ ${account.accountTitle}`
       </Stack>
 
       <PayoutAccountSheet visible={isEditAccountOpen} account={account} onClose={() => setIsEditAccountOpen(false)} />
-      <ReplySheet review={replyingReview} chargerId={primaryCharger?.id} onClose={() => setReplyingReview(null)} />
+      <ReplySheet review={replyingReview} onClose={() => setReplyingReview(null)} />
     </Screen>
   );
 };
@@ -345,10 +352,16 @@ function BalanceCard({
   );
 }
 
-function PayoutRow({ payout: po }: { payout: PayoutRecord }) {
+function PayoutRow({ payout: po }: { payout: PayoutDto }) {
   const styles = useStyles();
   const status: { label: string; tone: BadgeTone } =
-    po.status === 'paid' ? { label: 'Paid', tone: 'success' } : po.status === 'processing' ? { label: 'Processing', tone: 'info' } : { label: 'Pending', tone: 'warning' };
+    po.status === 'paid'
+      ? { label: 'Paid', tone: 'success' }
+      : po.status === 'processing'
+        ? { label: 'Processing', tone: 'info' }
+        : po.status === 'rejected'
+          ? { label: 'Not sent', tone: 'danger' }
+          : { label: 'Requested', tone: 'warning' };
   return (
     <View style={styles.row}>
       <Row gap="md" align="flex-start">
@@ -357,17 +370,14 @@ function PayoutRow({ payout: po }: { payout: PayoutRecord }) {
             {formatPaisa(po.amountPaisa)}
           </Text>
           <Text variant="footnote" tone="secondary">
-            {dateLabel(po.createdAt)} · {maskAccountDetails(po.accountDetails)}
+            {dateLabel(po.createdAt)} · {PAYOUT_METHOD_LABEL[po.method]} {po.accountNumberMasked}
           </Text>
         </Stack>
         <Badge label={status.label} tone={status.tone} dot />
       </Row>
-      <Text variant="footnote" tone="tertiary" tabular>
-        Gross {formatPaisa(po.grossPaisa)} · Fee {formatPaisa(po.commissionPaisa)}
-      </Text>
-      {po.referenceNo ? (
+      {po.reference ? (
         <Text variant="footnote" tone="tertiary" selectable>
-          Ref {po.referenceNo}
+          Ref {po.reference}
         </Text>
       ) : null}
     </View>

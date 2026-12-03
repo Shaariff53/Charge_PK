@@ -13,19 +13,19 @@ import { Button, Card, Icon, ListItem, Row, Screen, SectionHeader, Stack, Text, 
 const FAQS: Faq[] = [
   {
     q: 'How do payments and host payouts work?',
-    a: 'When you book, your payment is held by Charge.pk until the session is complete. The host then receives their share (88%) through Raast directly into their bank account (Meezan, HBL, Bank Alfalah and others) or their JazzCash or Easypaisa wallet.',
+    a: 'Online payments are not live yet, so no money is taken in the app for now. You see the price before you book, and the final bill comes from the charger\'s meter readings. Hosts keep 88% of each completed session; the Charge.pk team sends payouts to their bank (Raast) or JazzCash or Easypaisa wallet when they request one.',
   },
   {
     q: 'What happens during load-shedding?',
-    a: 'Chargers marked "Solar net-metered" or "Solar + battery backup" keep charging during daytime sun or from battery storage during power cuts. Chargers without backup pause automatically, and any unused amount is refunded.',
+    a: 'Chargers with backup power (shown on the listing) can keep charging during power cuts. Without backup, charging stops while the power is out. You only pay for the energy the meter shows was delivered; if the outage spoils your booking, report it from the booking.',
   },
   {
     q: 'A petrol or diesel car is blocking the bay. What should I do?',
-    a: 'Report it from your booking, or with the form above, and add a photo if you can. We contact the host to clear the bay. If it cannot be cleared within 15 minutes, your booking is refunded in full and we point you to the nearest available charger.',
+    a: 'Message the host from your booking first. If it is not sorted out, report it from the booking (add a photo if you can) and our team will follow up with you and the host.',
   },
   {
     q: 'What does the 12% platform fee cover?',
-    a: 'Charge.pk charges a 12% service fee on completed sessions. It pays for host damage protection, roadside help, Raast payment fees and running the app. The full price, including this fee, is shown before you pay.',
+    a: 'Drivers pay the host\'s listed prices. Charge.pk keeps 12% of each completed session from the host\'s share, which pays for running the platform, verification and support.',
   },
   {
     q: 'Can I charge a car with a GB/T or 3-pin plug?',
@@ -33,11 +33,11 @@ const FAQS: Faq[] = [
   },
   {
     q: 'How do gate passes work in DHA, Bahria and other gated societies?',
-    a: "Once the host approves your booking, the exact address and a 6-digit gate PIN appear in the booking. Hosts can also register your number plate with their society's security gate.",
+    a: "Once the host accepts your booking, the exact address and the host's access instructions (such as a gate code or which gate to use) appear in the booking. You can also message the host from the booking.",
   },
   {
-    q: 'How does host damage protection work?',
-    a: 'Every listed charger is covered up to Rs 500,000 against electrical surge damage or driveway accidents during verified bookings. All drivers are verified with a CNIC and a registered mobile number.',
+    q: 'How are hosts and listings checked?',
+    a: 'Every listing is reviewed by the Charge.pk team before drivers can see it, using the host\'s CNIC, a recent utility bill and photos of the installation. Every account is tied to a verified Pakistani mobile number.',
   },
 ];
 

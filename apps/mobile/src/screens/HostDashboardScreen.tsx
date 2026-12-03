@@ -4,7 +4,7 @@ import { useRouter } from 'expo-router';
 import { useBookings } from '@/hooks/useBookings';
 import { useUpdateCharger } from '@/hooks/useChargers';
 import { useHostDashboard } from '@/hooks/useHostDashboard';
-import { usePayoutSummary } from '@/hooks/usePayouts';
+import { useEarnings } from '@/hooks/usePayouts';
 import { useAppStore } from '@/store/appStore';
 import { formatPaisa, type Booking, type HostCharger } from '@/types';
 import {
@@ -17,7 +17,6 @@ import {
   ErrorState,
   Icon,
   makeStyles,
-  ProgressBar,
   Row,
   Screen,
   SectionHeader,
@@ -42,17 +41,6 @@ import {
   statusBadge,
 } from '@/features/host/format';
 
-/**
- * Sample OCPP inverter readings. Shown only for smart (OCPP) chargers, which report this
- * telemetry; a plain charger never shows solar numbers.
- */
-const OCPP_TELEMETRY_SAMPLE = [
-  { label: 'Solar now', value: '14.2 kW' },
-  { label: 'EV draw', value: '6.8 kW' },
-  { label: 'Home', value: '3.2 kW' },
-  { label: 'To grid', value: '+4.2 kW' },
-];
-
 function greeting(): string {
   const h = new Date().getHours();
   if (h < 12) return 'Good morning';
@@ -66,7 +54,7 @@ export const HostDashboardScreen: React.FC = () => {
   const { chargers, totalEarningsPaisa, totalKwhDelivered, isLoading: dashLoading } = useHostDashboard();
   const bookingsQuery = useBookings();
   const bookings = bookingsQuery.data ?? [];
-  const { data: payouts } = usePayoutSummary();
+  const { data: earnings } = useEarnings();
   const { approve, startDecline, busyId, sheet } = useRequestActions();
 
   const pending = bookings.filter((b) => b.status === 'pending');
@@ -88,8 +76,7 @@ export const HostDashboardScreen: React.FC = () => {
           loading={dashLoading}
           totalPaisa={totalEarningsPaisa}
           kwh={totalKwhDelivered}
-          lastMonthPaisa={payouts?.history?.[0]?.amountPaisa}
-          availablePaisa={payouts?.availableBalancePaisa}
+          availablePaisa={earnings?.availablePaisa}
           onPayouts={() => router.push('/(host)/(tabs)/profile')}
         />
 
@@ -170,47 +157,33 @@ function EarningsCard({
   loading,
   totalPaisa,
   kwh,
-  lastMonthPaisa,
   availablePaisa,
   onPayouts,
 }: {
   loading: boolean;
   totalPaisa: number;
   kwh: number;
-  lastMonthPaisa?: number;
   availablePaisa?: number;
   onPayouts: () => void;
 }) {
   const styles = useStyles();
-  const month = new Date().toLocaleDateString('en-PK', { month: 'long' });
-  const change = lastMonthPaisa ? Math.round(((totalPaisa - lastMonthPaisa) / lastMonthPaisa) * 100) : null;
-
   return (
     <Card variant="elevated" padding="xl">
       <Stack gap="lg">
         <Stack gap="xs">
           <Text variant="overline" tone="secondary">
-            Earned in {month}
+            Total earned
           </Text>
           {loading ? (
             <Skeleton height={38} width="60%" />
           ) : (
-            <Text variant="display" tabular accessibilityLabel={`Earned in ${month}: ${formatPaisa(totalPaisa)}`}>
+            <Text variant="display" tabular accessibilityLabel={`Total earned: ${formatPaisa(totalPaisa)}`}>
               {formatPaisa(totalPaisa)}
             </Text>
           )}
-          {change !== null && lastMonthPaisa ? (
-            <Row gap="sm" wrap>
-              <Badge
-                label={change === 0 ? 'Same as last month' : `${change > 0 ? '+' : '−'}${Math.abs(change)}% vs last month`}
-                tone={change > 0 ? 'success' : 'neutral'}
-                icon={change > 0 ? 'trending-up' : change < 0 ? 'trending-down' : 'remove'}
-              />
-              <Text variant="footnote" tone="tertiary" tabular>
-                Last month {formatPaisa(lastMonthPaisa)}
-              </Text>
-            </Row>
-          ) : null}
+          <Text variant="footnote" tone="tertiary">
+            What you kept from completed sessions, after the Charge.pk fee
+          </Text>
         </Stack>
         <Divider />
         <Row gap="lg" align="flex-start">
@@ -320,43 +293,13 @@ function ChargerStatusRow({ charger: c, bookings }: { charger: HostCharger; book
       </Row>
 
       {smart ? (
-        <View style={styles.telemetry}>
-          <Row gap="sm">
-            <Icon name="sunny" size="sm" tone="solar" />
-            <Text variant="subhead" weight="semibold" style={{ flex: 1 }}>
-              Solar, live from the charger
-            </Text>
-            <Text variant="subhead" weight="semibold" tone="solar" tabular>
-              {c.solarPercentage ?? 0}%
-            </Text>
-          </Row>
-          <ProgressBar value={(c.solarPercentage ?? 0) / 100} tone="solar" height={6} label={`Solar share ${c.solarPercentage ?? 0}%`} />
-          <View style={styles.teleGrid}>
-            {OCPP_TELEMETRY_SAMPLE.map((m) => (
-              <View key={m.label} style={styles.teleCell}>
-                <Text variant="caption" tone="secondary">
-                  {m.label}
-                </Text>
-                <Text variant="bodyStrong" tabular>
-                  {m.value}
-                </Text>
-              </View>
-            ))}
-          </View>
-          {c.powerGrid ? (
-            <Text variant="footnote" tone="secondary">
-              {c.powerGrid}
-            </Text>
-          ) : null}
-        </View>
-      ) : (
         <Row gap="sm" align="flex-start" style={styles.note}>
-          <Icon name="information-circle-outline" size="sm" tone="tertiary" />
+          <Icon name="pulse-outline" size="sm" tone="tertiary" />
           <Text variant="footnote" tone="secondary" style={{ flex: 1 }}>
-            Solar data is only available on smart (OCPP) chargers.
+            Smart (OCPP) charger. Live readings appear here once it is connected to Charge.pk.
           </Text>
         </Row>
-      )}
+      ) : null}
     </Stack>
   );
 }
@@ -370,33 +313,43 @@ function PricingCard({ chargers }: { chargers: HostCharger[] }) {
   const charger = chargers.find((c) => c.id === selectedId) ?? chargers[0]!;
 
   const [rate, setRate] = useState(charger.ratePerKwhPaisa / 100);
+  const [bay, setBay] = useState((charger.parkingPerHourPaisa ?? 10_000) / 100);
   const [idle, setIdle] = useState(charger.unattendedFeePaisa / 100);
   const [autoAccept, setAutoAccept] = useState(!!charger.instantBook);
 
   // Show the saved values again when another charger is picked or its saved values change.
-  const saved = { id: charger.id, rate: charger.ratePerKwhPaisa, idle: charger.unattendedFeePaisa, instantBook: charger.instantBook };
+  const saved = { id: charger.id, rate: charger.ratePerKwhPaisa, bay: charger.parkingPerHourPaisa ?? 10_000, idle: charger.unattendedFeePaisa, instantBook: charger.instantBook };
   const [shown, setShown] = useState(saved);
-  if (shown.id !== saved.id || shown.rate !== saved.rate || shown.idle !== saved.idle || shown.instantBook !== saved.instantBook) {
+  if (shown.id !== saved.id || shown.rate !== saved.rate || shown.bay !== saved.bay || shown.idle !== saved.idle || shown.instantBook !== saved.instantBook) {
     setShown(saved);
     setRate(saved.rate / 100);
+    setBay(saved.bay / 100);
     setIdle(saved.idle / 100);
     setAutoAccept(!!saved.instantBook);
   }
 
   const dirty = useMemo(
-    () => rate * 100 !== charger.ratePerKwhPaisa || idle * 100 !== charger.unattendedFeePaisa || autoAccept !== !!charger.instantBook,
-    [rate, idle, autoAccept, charger]
+    () => rate * 100 !== charger.ratePerKwhPaisa || bay * 100 !== saved.bay || idle * 100 !== charger.unattendedFeePaisa || autoAccept !== !!charger.instantBook,
+    [rate, bay, idle, autoAccept, charger, saved.bay]
   );
 
   const save = async () => {
     try {
       await update.mutateAsync({
         id: charger.id,
-        updates: { ratePerKwhPaisa: Math.round(rate * 100), unattendedFeePaisa: Math.round(idle * 100), instantBook: autoAccept },
+        updates: {
+          pricing: {
+            energyPerKwhPaisa: Math.round(rate * 100),
+            parkingPerHourPaisa: Math.round(bay * 100),
+            overstayPerHourPaisa: Math.round(idle * 100),
+            minBookingMinutes: charger.minBookingMinutes ?? 60,
+          },
+          instantBook: autoAccept,
+        },
       });
-      toast({ message: `Pricing saved for ${charger.name}.`, tone: 'success' });
-    } catch {
-      toast({ message: 'Could not save pricing. Try again.', tone: 'danger' });
+      toast({ message: `Pricing saved for ${charger.name}. It applies to new bookings.`, tone: 'success' });
+    } catch (err: unknown) {
+      toast({ message: err instanceof Error ? err.message : 'Could not save pricing. Try again.', tone: 'danger' });
     }
   };
 
@@ -413,13 +366,11 @@ function PricingCard({ chargers }: { chargers: HostCharger[] }) {
             </Row>
           ) : null}
           <Stack gap="xs">
-            <Stepper label="Price per kWh" value={rate} onChange={setRate} min={40} max={150} step={5} format={(v) => `₨ ${v}`} />
-            <Text variant="footnote" tone="tertiary">
-              Most hosts charge ₨ 55 to 75 per kWh.
-            </Text>
+            <Stepper label="Energy per kWh" value={rate} onChange={setRate} min={20} max={250} step={5} format={(v) => `₨ ${v}`} />
+            <Stepper label="Bay per hour" value={bay} onChange={setBay} min={50} max={1000} step={25} format={(v) => `₨ ${v}`} />
           </Stack>
           <Stack gap="xs">
-            <Stepper label="Idle fee" value={idle} onChange={setIdle} min={50} max={500} step={25} format={(v) => `₨ ${v}/h`} />
+            <Stepper label="Overstay per hour" value={idle} onChange={setIdle} min={0} max={500} step={25} format={(v) => `₨ ${v}`} />
             <Text variant="footnote" tone="tertiary">
               Charged per hour when a car stays plugged in after charging.
             </Text>

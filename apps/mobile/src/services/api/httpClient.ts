@@ -26,6 +26,8 @@ type Method = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
 
 interface RequestOptions {
   body?: unknown;
+  /** Send this file as the request body instead of JSON (uploads). */
+  file?: { data: Blob; contentType: string };
   /** Send the signed-in user's access token. Default true. */
   auth?: boolean;
 }
@@ -37,7 +39,7 @@ export function setSessionEndedHandler(handler: () => void): void {
   onSessionEnded = handler;
 }
 
-async function rawRequest(method: Method, path: string, body: unknown, accessToken: string | null) {
+async function rawRequest(method: Method, path: string, body: unknown, accessToken: string | null, file?: RequestOptions['file']) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
   try {
@@ -45,10 +47,10 @@ async function rawRequest(method: Method, path: string, body: unknown, accessTok
       method,
       headers: {
         Accept: 'application/json',
-        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        ...(file ? { 'Content-Type': file.contentType } : body !== undefined ? { 'Content-Type': 'application/json' } : {}),
         ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
       },
-      body: body !== undefined ? JSON.stringify(body) : undefined,
+      body: file ? file.data : body !== undefined ? JSON.stringify(body) : undefined,
       signal: controller.signal,
     });
   } catch {
@@ -112,7 +114,7 @@ export async function apiRequest<T>(method: Method, path: string, options: Reque
   const auth = options.auth ?? true;
   let token = auth ? authSession.getAccessToken() ?? (await refreshAccessToken()) : null;
 
-  let res = await rawRequest(method, path, options.body, token);
+  let res = await rawRequest(method, path, options.body, token, options.file);
 
   // The access token expired in flight: refresh once and retry.
   if (auth && res.status === 401) {
@@ -122,10 +124,18 @@ export async function apiRequest<T>(method: Method, path: string, options: Reque
       throw err;
     }
     token = await refreshAccessToken();
-    res = await rawRequest(method, path, options.body, token);
+    res = await rawRequest(method, path, options.body, token, options.file);
   }
 
   if (!res.ok) throw await toError(res);
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
+}
+
+const API_ORIGIN = ENV.API_URL.replace(/^(https?:\/\/[^/]+).*$/, '$1');
+
+/** A full URL for a path the API returns, such as a photo at /v1/files/<id>. */
+export function assetUrl(path: string | null | undefined): string | undefined {
+  if (!path) return undefined;
+  return /^https?:\/\//.test(path) ? path : `${API_ORIGIN}${path}`;
 }

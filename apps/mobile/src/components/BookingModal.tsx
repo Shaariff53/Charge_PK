@@ -1,8 +1,12 @@
-import React, { useMemo, useState } from 'react';
-import { Pressable, View } from 'react-native';
-import { HostCharger, EVVehicle, Booking, PaymentMethod, formatPaisa } from '@/types';
-import { ENV } from '@/config/env';
-import { Button, Divider, Icon, Row, SegmentedControl, Select, Sheet, Stack, Stepper, Switch, Text, makeStyles, useTheme, useToast } from '@/ui';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Pressable, ScrollView, View } from 'react-native';
+import { useRouter } from 'expo-router';
+import { WEEKDAYS } from '@charge-pk/shared';
+import { useAvailability, useQuote } from '@/hooks/useBookings';
+import type { BookingSlot } from '@/services';
+import { ApiRequestError } from '@/services/api/httpClient';
+import { EVVehicle, HostCharger, PaymentMethod, formatPaisa } from '@/types';
+import { Button, Divider, Icon, Row, Select, Sheet, Skeleton, Stack, Stepper, Text, makeStyles, useTheme, useToast } from '@/ui';
 import { Callout } from '@/features/explore/DetailParts';
 import { PAYMENT_OPTIONS, formatKw, isCompatible } from '@/features/explore/chargerUtils';
 
@@ -11,124 +15,110 @@ interface BookingModalProps {
   vehicles: EVVehicle[];
   visible: boolean;
   onClose: () => void;
-  onConfirmBooking: (booking: Booking) => void | Promise<void>;
+  onConfirmBooking: (input: BookingSlot & { paymentMethod: PaymentMethod }) => Promise<void>;
 }
 
-type DayChoice = 'Today' | 'Tomorrow' | 'Day After';
+const PKT_MS = 5 * 3_600_000;
+const DAYS_AHEAD = 7;
 
-const SLOTS = ['08:00', '10:00', '12:00', '14:00', '16:00', '18:00', '20:00', '22:00'];
+/** YYYY-MM-DD in Pakistan, `offset` days from today. */
+const pktDate = (offset: number) => new Date(Date.now() + PKT_MS + offset * 86_400_000).toISOString().slice(0, 10);
+/** The UTC instant of a Pakistan date and HH:MM. */
+const pktInstant = (date: string, hhmm: string) => Date.parse(`${date}T${hhmm}:00Z`) - PKT_MS;
+const weekdayOf = (date: string) => WEEKDAYS[(new Date(`${date}T00:00:00Z`).getUTCDay() + 6) % 7]!;
+const minutesOf = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
+const hhmm = (minutes: number) => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
 
-function to12h(hhmm: string): string {
-  const h = parseInt(hhmm.split(':')[0]!, 10);
-  const suffix = h >= 12 ? 'PM' : 'AM';
-  const h12 = h % 12 === 0 ? 12 : h % 12;
-  return `${h12.toString().padStart(2, '0')}:00 ${suffix}`;
+function to12h(time: string): string {
+  const [h, m] = time.split(':').map(Number) as [number, number];
+  return `${h % 12 === 0 ? 12 : h % 12}:${String(m).padStart(2, '0')} ${h >= 12 && h < 24 ? 'PM' : 'AM'}`;
 }
 
-function karachiHour(): number {
-  try {
-    return parseInt(new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Karachi', hour: 'numeric', hour12: false }).format(new Date()), 10) % 24;
-  } catch {
-    return (new Date().getUTCHours() + 5) % 24;
-  }
+function dayLabel(date: string, offset: number): string {
+  if (offset === 0) return 'Today';
+  if (offset === 1) return 'Tomorrow';
+  const d = new Date(`${date}T00:00:00Z`);
+  return d.toLocaleDateString('en-PK', { timeZone: 'UTC', weekday: 'short', day: 'numeric' });
 }
 
-function dayAfterLabel(): string {
-  try {
-    return new Intl.DateTimeFormat('en-PK', { timeZone: 'Asia/Karachi', weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(Date.now() + 2 * 86400000));
-  } catch {
-    return 'Day after';
-  }
-}
-
-/** Booking sheet: vehicle, date, time, duration, a full price breakdown and the payment method. */
+/**
+ * Booking sheet: vehicle, day, start time and length from the charger's real availability,
+ * and the price from the server. Payment is chosen here; online payments are not live yet.
+ */
 export const BookingModal: React.FC<BookingModalProps> = ({ charger, vehicles, visible, onClose, onConfirmBooking }) => {
   const t = useTheme();
   const styles = useStyles();
   const toast = useToast();
+  const router = useRouter();
+  const today = useMemo(() => pktDate(0), []);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(id);
+  }, []);
+  const { data: availability, isLoading: loadingAvailability } = useAvailability(visible ? charger?.id : undefined, today, DAYS_AHEAD);
+
   const defaultVehicle = vehicles.find((v) => v.isDefault) || vehicles[0];
   const [vehicleId, setVehicleId] = useState<string | null>(null);
-  const [selectedDate, setSelectedDate] = useState<DayChoice>('Today');
-  const [selectedTime, setSelectedTime] = useState<string>('18:00');
-  const [durationHours, setDurationHours] = useState<number>(2);
-  const [isRecurring, setIsRecurring] = useState<boolean>(false);
-  const [payment, setPayment] = useState<PaymentMethod | null>(null);
+  const [dayOffset, setDayOffset] = useState(0);
+  const [time, setTime] = useState<string | null>(null);
+  const minHours = (charger?.minBookingMinutes ?? 60) / 60;
+  const [hours, setHours] = useState<number | null>(null);
+  const [payment, setPayment] = useState<PaymentMethod>('jazzcash');
   const [submitting, setSubmitting] = useState(false);
-  const dayLabel = useMemo(() => dayAfterLabel(), []);
+
+  const vehicle = vehicles.find((v) => v.id === vehicleId) ?? defaultVehicle;
+  const durationHours = Math.max(hours ?? minHours, minHours);
+  const durationMinutes = Math.round(durationHours * 60);
+
+  // Days and start times, from opening hours, closed dates and bookings already made.
+  const days = useMemo(() => {
+    return Array.from({ length: DAYS_AHEAD }, (_, offset) => {
+      const date = pktDate(offset);
+      const hoursToday = availability?.schedule[weekdayOf(date)];
+      const open = !!hoursToday?.enabled && !availability?.blockedDates.includes(date);
+      return { offset, date, label: dayLabel(date, offset), open, hours: hoursToday };
+    });
+  }, [availability]);
+  const day = days[dayOffset] ?? days[0]!;
+
+  const slots = useMemo(() => {
+    if (!availability || !day.open || !day.hours) return [];
+    const opens = Math.ceil(minutesOf(day.hours.start) / 60) * 60;
+    const closes = day.hours.end === '23:59' ? 24 * 60 : minutesOf(day.hours.end);
+    const out: { time: string; disabled: boolean; reason?: string }[] = [];
+    for (let m = opens; m + durationMinutes <= closes; m += 60) {
+      const start = pktInstant(day.date, hhmm(m));
+      const end = start + durationMinutes * 60_000;
+      const past = start < now;
+      const taken = availability.busy.some((b) => Date.parse(b.startAt) < end && Date.parse(b.endAt) > start);
+      out.push({ time: hhmm(m), disabled: past || taken, reason: past ? 'Past' : taken ? 'Booked' : undefined });
+    }
+    return out;
+  }, [availability, day, durationMinutes, now]);
+
+  const chosen = slots.find((s) => s.time === time && !s.disabled) ?? slots.find((s) => !s.disabled) ?? null;
+  const compatible = charger ? isCompatible(charger, vehicle) : true;
+  const slot: BookingSlot | null =
+    charger && vehicle && chosen && compatible ? { chargerId: charger.id, vehicleId: vehicle.id, startAt: new Date(pktInstant(day.date, chosen.time)).toISOString(), durationMinutes } : null;
+  const quote = useQuote(visible ? slot : null);
 
   if (!charger) return null;
-
-  const selectedVehicle = vehicles.find((v) => v.id === vehicleId) ?? defaultVehicle;
-  const accepted = PAYMENT_OPTIONS.filter((p) => (charger.acceptedPayments?.length ? charger.acceptedPayments.includes(p.id) : true));
-  const selectedPayment: PaymentMethod = payment && accepted.some((p) => p.id === payment) ? payment : accepted.find((p) => p.id === 'raast')?.id ?? accepted[0]?.id ?? 'raast';
-
-  // Slots: no past hours today (Asia/Karachi). 14:00 is taken by another booking in the demo data.
-  const nowHour = karachiHour();
-  const slots = SLOTS.map((time) => {
-    const hour = parseInt(time.split(':')[0]!, 10);
-    const isPast = selectedDate === 'Today' && hour <= nowHour;
-    const isBooked = time === '14:00';
-    return { time, label: to12h(time), disabled: isPast || isBooked, reason: isPast ? 'Past' : isBooked ? 'Booked' : undefined };
-  });
-  const firstOpen = slots.find((s) => !s.disabled)?.time;
-  const effectiveTime = slots.some((s) => s.time === selectedTime && !s.disabled) ? selectedTime : firstOpen;
-
-  // Energy: duration x power x 85% efficiency, capped at the battery size.
-  const vehicleBattery = selectedVehicle?.batteryKwh || 60;
-  const theoreticalEnergy = +(durationHours * charger.powerKw * 0.85).toFixed(1);
-  const estimatedKwh = Math.min(vehicleBattery, theoreticalEnergy);
-
-  // Integer paisa throughout.
-  const commissionPercent = Math.round(ENV.COMMISSION_RATE * 100);
-  const chargerFeePaisa = Math.round(estimatedKwh * charger.ratePerKwhPaisa);
-  const platformFeePaisa = Math.round(chargerFeePaisa * ENV.COMMISSION_RATE);
-  const totalCostPaisa = chargerFeePaisa + platformFeePaisa;
-
-  const compatible = isCompatible(charger, selectedVehicle);
   const isInstant = !!charger.instantBook;
-  const endTime = effectiveTime ? `${((parseInt(effectiveTime.split(':')[0]!, 10) + durationHours) % 24).toString().padStart(2, '0')}:00` : null;
+  const estimate = quote.data?.estimate;
+  const quoteError = quote.error instanceof ApiRequestError ? quote.error.message : quote.error ? 'Could not price this slot. Try another.' : null;
+  const endLabel = chosen ? to12h(hhmm(minutesOf(chosen.time) + durationMinutes).replace(/^24:/, '00:')) : null;
 
   const handleConfirm = async () => {
-    if (!effectiveTime || !endTime || submitting) return;
-    const generatedGateCode = `PK-${Math.floor(1000 + Math.random() * 9000)}`;
-    const newBooking: Booking = {
-      id: `bk-${Date.now()}`,
-      chargerId: charger.id,
-      chargerName: charger.name,
-      hostId: charger.hostId,
-      hostName: charger.hostName,
-      address: charger.address,
-      exactAddress: isInstant ? `House 42-B, Street 14, ${charger.address}` : undefined,
-      gateCode: isInstant ? generatedGateCode : undefined,
-      accessInstructions: isInstant ? charger.parkingInfo : undefined,
-      driverId: selectedVehicle?.userId || 'usr-901',
-      vehicleId: selectedVehicle?.id || 'veh-default',
-      vehicleName: selectedVehicle ? `${selectedVehicle.make} ${selectedVehicle.model} (${selectedVehicle.plateNumber})` : 'EV Vehicle',
-      date: selectedDate,
-      startTime: effectiveTime,
-      endTime,
-      durationHours,
-      estimatedKwh,
-      ratePerKwhPaisa: charger.ratePerKwhPaisa,
-      chargerFeePaisa,
-      platformFeePaisa,
-      totalCostPaisa,
-      status: isInstant ? 'approved' : 'pending',
-      paymentMethod: selectedPayment,
-      isRecurring,
-      recurringDays: isRecurring ? ['Mon', 'Wed'] : undefined,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    };
-
+    if (!slot || !estimate || submitting) return;
     setSubmitting(true);
     try {
-      await onConfirmBooking(newBooking);
+      await onConfirmBooking({ ...slot, paymentMethod: payment });
       onClose();
       toast(
         isInstant
-          ? { message: `Booked. Gate code ${generatedGateCode} and directions are in your booking.`, tone: 'success', duration: 5000 }
-          : { message: `Request sent to ${charger.hostName}. The exact address unlocks once they approve.`, tone: 'success', duration: 5000 }
+          ? { message: 'Booked. The address and access details are in your booking.', tone: 'success', duration: 5000 }
+          : { message: `Request sent to ${charger.hostName}. The exact address unlocks once they accept.`, tone: 'success', duration: 5000 }
       );
     } catch (err: unknown) {
       toast({ message: err instanceof Error ? err.message : 'Could not book this slot. Try again.', tone: 'danger' });
@@ -141,70 +131,112 @@ export const BookingModal: React.FC<BookingModalProps> = ({ charger, vehicles, v
     <Stack gap="sm">
       <Row justify="space-between">
         <Text variant="subhead" tone="secondary">
-          {isInstant ? 'Confirmed straight away' : `${charger.hostName} approves requests`}
+          {isInstant ? 'Confirmed straight away' : `${charger.hostName} accepts requests`}
         </Text>
         <Text variant="bodyStrong" tabular>
-          {formatPaisa(totalCostPaisa)}
+          {estimate ? formatPaisa(estimate.totalPaisa) : '—'}
         </Text>
       </Row>
       <Button
-        title={isInstant ? 'Pay and book' : 'Request booking'}
-        accessibilityLabel={isInstant ? `Pay ${formatPaisa(totalCostPaisa)} and book` : `Request booking, total ${formatPaisa(totalCostPaisa)}`}
+        title={isInstant ? 'Book now' : 'Request booking'}
+        accessibilityLabel={estimate ? `${isInstant ? 'Book now' : 'Request booking'}, estimated total ${formatPaisa(estimate.totalPaisa)}` : undefined}
         icon="shield-checkmark-outline"
         size="lg"
         fullWidth
         loading={submitting}
-        disabled={!effectiveTime}
+        disabled={!slot || !estimate}
         onPress={handleConfirm}
       />
     </Stack>
   );
 
   return (
-    <Sheet visible={visible} onClose={onClose} title="Book a charging slot" subtitle={`${charger.name} · ${formatKw(charger.powerKw)} ${charger.connectorType}`} footer={footer}>
+    <Sheet visible={visible} onClose={onClose} title="Book a charging slot" subtitle={`${charger.name} · ${formatKw(charger.powerKw)} ${(charger.connectors ?? [charger.connectorType]).join(', ')}`} footer={footer}>
       {/* Vehicle */}
       {vehicles.length > 0 ? (
         <Stack gap="sm">
           <Select
             label="Vehicle"
-            value={selectedVehicle?.id ?? null}
+            value={vehicle?.id ?? null}
             onChange={setVehicleId}
             options={vehicles.map((v) => ({
               label: `${v.make} ${v.model}`,
               value: v.id,
-              description: `${v.plateNumber} · ${v.connectorType}${isCompatible(charger, v) ? '' : ' · needs an adapter'}`,
+              description: `${v.plateNumber} · ${v.connectorType}${isCompatible(charger, v) ? '' : ' · does not fit'}`,
               icon: 'car-sport-outline' as const,
             }))}
           />
-          {!compatible && selectedVehicle ? (
+          {!compatible && vehicle ? (
             <Callout
               tone="warning"
               icon="alert-circle"
-              title="This connector does not fit your car"
-              message={`Your ${selectedVehicle.make} ${selectedVehicle.model} uses ${selectedVehicle.connectorType}; this charger has ${charger.connectorType}. Only book if you carry an adapter.`}
+              title="This charger does not fit this car"
+              message={`Your ${vehicle.make} ${vehicle.model} uses ${vehicle.connectorType}; this charger has ${(charger.connectors ?? [charger.connectorType]).join(', ')}. Choose another car or charger.`}
             />
           ) : null}
         </Stack>
       ) : (
-        <Callout tone="info" icon="car-sport-outline" title="No vehicle saved" message="Estimates assume a 60 kWh battery. Add your car in Garage for an exact estimate." />
+        <Callout tone="info" icon="car-sport-outline" title="Add your car first" message="We check that the charger fits your car and estimate the energy from its battery size.">
+          <Button
+            title="Add a vehicle"
+            variant="ghost"
+            size="sm"
+            onPress={() => {
+              onClose();
+              router.push('/(driver)/(tabs)/garage');
+            }}
+          />
+        </Callout>
       )}
 
-      {/* Date */}
+      {/* Day */}
       <Stack gap="sm">
-        <Text variant="label">Date</Text>
-        <SegmentedControl<DayChoice>
-          accessibilityLabel="Date"
-          value={selectedDate}
-          onChange={setSelectedDate}
-          options={[
-            { label: 'Today', value: 'Today' },
-            { label: 'Tomorrow', value: 'Tomorrow' },
-            { label: dayLabel, value: 'Day After' },
-          ]}
+        <Text variant="label">Day</Text>
+        {loadingAvailability ? (
+          <Skeleton height={44} radius={12} />
+        ) : (
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.days} accessibilityRole="radiogroup" accessibilityLabel="Day">
+            {days.map((d) => {
+              const on = d.offset === day.offset;
+              return (
+                <Pressable
+                  key={d.date}
+                  disabled={!d.open}
+                  onPress={() => setDayOffset(d.offset)}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: on, disabled: !d.open }}
+                  accessibilityLabel={`${d.label}${d.open ? '' : ', closed'}`}
+                  style={({ pressed }) => [styles.day, on && styles.slotOn, !d.open && styles.slotOff, pressed && !on && { backgroundColor: t.colors.pressed }]}
+                >
+                  <Text variant="subhead" weight={on ? 'semibold' : 'medium'} style={{ color: on ? t.colors.textOnPrimary : d.open ? t.colors.text : t.colors.textTertiary }}>
+                    {d.label}
+                  </Text>
+                  {!d.open ? (
+                    <Text variant="caption" tone="tertiary">
+                      Closed
+                    </Text>
+                  ) : null}
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        )}
+      </Stack>
+
+      {/* Length */}
+      <Stack gap="xs">
+        <Stepper
+          label="Length"
+          value={durationHours}
+          onChange={(v) => setHours(v)}
+          min={minHours}
+          max={Math.max(minHours, 8)}
+          step={0.5}
+          format={(v) => `${v} ${v === 1 ? 'hour' : 'hours'}`}
         />
       </Stack>
 
-      {/* Time */}
+      {/* Start time */}
       <Stack gap="sm">
         <Row justify="space-between">
           <Text variant="label">Start time</Text>
@@ -212,22 +244,24 @@ export const BookingModal: React.FC<BookingModalProps> = ({ charger, vehicles, v
             Pakistan time
           </Text>
         </Row>
-        {firstOpen ? (
+        {loadingAvailability ? (
+          <Skeleton height={104} radius={12} />
+        ) : slots.some((s) => !s.disabled) ? (
           <View style={styles.slots} accessibilityRole="radiogroup" accessibilityLabel="Start time">
             {slots.map((s) => {
-              const on = s.time === effectiveTime;
+              const on = s.time === chosen?.time;
               return (
                 <Pressable
                   key={s.time}
                   disabled={s.disabled}
-                  onPress={() => setSelectedTime(s.time)}
+                  onPress={() => setTime(s.time)}
                   accessibilityRole="radio"
                   accessibilityState={{ checked: on, disabled: s.disabled }}
-                  accessibilityLabel={`${s.label}${s.reason ? `, ${s.reason.toLowerCase()}` : ''}`}
+                  accessibilityLabel={`${to12h(s.time)}${s.reason ? `, ${s.reason.toLowerCase()}` : ''}`}
                   style={({ pressed }) => [styles.slot, on && styles.slotOn, s.disabled && styles.slotOff, pressed && !on && { backgroundColor: t.colors.pressed }]}
                 >
                   <Text variant="subhead" weight={on ? 'semibold' : 'medium'} tabular style={{ color: on ? t.colors.textOnPrimary : s.disabled ? t.colors.textTertiary : t.colors.text }}>
-                    {s.label}
+                    {to12h(s.time)}
                   </Text>
                   {s.reason ? (
                     <Text variant="caption" tone="tertiary">
@@ -239,82 +273,72 @@ export const BookingModal: React.FC<BookingModalProps> = ({ charger, vehicles, v
             })}
           </View>
         ) : (
-          <Callout icon="moon-outline" title="No slots left today" message="Pick tomorrow or another day." />
+          <Callout icon="moon-outline" title={day.open ? 'No free times left this day' : 'Closed this day'} message="Pick another day, or a shorter booking." />
         )}
-      </Stack>
-
-      {/* Duration */}
-      <Stack gap="xs">
-        <Stepper label="Duration" value={durationHours} onChange={setDurationHours} min={1} max={4} format={(v) => `${v} ${v === 1 ? 'hour' : 'hours'}`} />
-        {effectiveTime && endTime ? (
+        {chosen && endLabel ? (
           <Text variant="footnote" tone="secondary">
-            {to12h(effectiveTime)} to {to12h(endTime)}
+            {to12h(chosen.time)} to {endLabel}
           </Text>
         ) : null}
       </Stack>
 
-      <Row gap="md">
-        <Stack flex={1} gap="xxs">
-          <Text variant="body" weight="medium">
-            Repeat every week
-          </Text>
-          <Text variant="footnote" tone="secondary">
-            Keep this slot as your regular charging time
-          </Text>
-        </Stack>
-        <Switch value={isRecurring} onValueChange={setIsRecurring} accessibilityLabel="Repeat every week" />
-      </Row>
-
-      {/* Price breakdown */}
+      {/* Price, from the server */}
       <View style={styles.breakdown}>
-        <Stack gap="md">
-          <Row justify="space-between" align="flex-start">
-            <Stack flex={1} gap="xxs">
-              <Text variant="label">Estimated energy</Text>
-              <Text variant="footnote" tone="secondary">
-                {durationHours} h at {formatKw(charger.powerKw)}, about 85% efficient{estimatedKwh < theoreticalEnergy ? `, capped at your ${vehicleBattery} kWh battery` : ''}
-              </Text>
-            </Stack>
-            <Text variant="label" tabular>
-              {estimatedKwh} kWh
-            </Text>
-          </Row>
-          <Divider />
-          <Row justify="space-between">
-            <Text variant="callout" tone="secondary" style={styles.flex1}>
-              Charging fee ({estimatedKwh} kWh × {formatPaisa(charger.ratePerKwhPaisa)})
-            </Text>
-            <Text variant="callout" tabular>
-              {formatPaisa(chargerFeePaisa)}
-            </Text>
-          </Row>
-          <Row justify="space-between">
-            <Text variant="callout" tone="secondary" style={styles.flex1}>
-              Platform fee ({commissionPercent}%)
-            </Text>
-            <Text variant="callout" tabular>
-              {formatPaisa(platformFeePaisa)}
-            </Text>
-          </Row>
-          <Divider />
-          <Row justify="space-between">
-            <Text variant="title3">Total</Text>
-            <Text variant="title3" tabular>
-              {formatPaisa(totalCostPaisa)}
-            </Text>
-          </Row>
-          <Text variant="footnote" tone="secondary">
-            You pay for the energy actually delivered, so the final total can be lower. An idle fee of {formatPaisa(charger.unattendedFeePaisa)} per hour applies only if you stay past your slot.
+        {quoteError ? (
+          <Callout tone="warning" icon="alert-circle" title="This time does not work" message={quoteError} />
+        ) : !slot ? (
+          <Text variant="callout" tone="secondary">
+            Choose a car and a time to see the price.
           </Text>
-        </Stack>
+        ) : !estimate ? (
+          <Stack gap="md">
+            <Skeleton height={18} />
+            <Skeleton height={18} width="80%" />
+            <Skeleton height={24} width="50%" />
+          </Stack>
+        ) : (
+          <Stack gap="md">
+            <Row justify="space-between">
+              <Text variant="callout" tone="secondary" style={styles.flex1}>
+                Bay ({durationHours} h × {formatPaisa(quote.data!.rates.parkingPerHourPaisa)})
+              </Text>
+              <Text variant="callout" tabular>
+                {formatPaisa(estimate.bayPaisa)}
+              </Text>
+            </Row>
+            <Row justify="space-between" align="flex-start">
+              <Stack flex={1} gap="xxs">
+                <Text variant="callout" tone="secondary">
+                  Energy, about {estimate.energyKwh} kWh × {formatPaisa(quote.data!.rates.energyPerKwhPaisa)}
+                </Text>
+                <Text variant="footnote" tone="tertiary">
+                  {formatKw(charger.powerKw)} for {durationHours} h at about 85% efficiency{vehicle ? `, at most your ${vehicle.batteryKwh} kWh battery` : ''}
+                </Text>
+              </Stack>
+              <Text variant="callout" tabular>
+                {formatPaisa(estimate.energyPaisa)}
+              </Text>
+            </Row>
+            <Divider />
+            <Row justify="space-between">
+              <Text variant="title3">Estimated total</Text>
+              <Text variant="title3" tabular>
+                {formatPaisa(estimate.totalPaisa)}
+              </Text>
+            </Row>
+            <Text variant="footnote" tone="secondary">
+              The energy is billed from the charger&apos;s meter readings, so the final total is usually lower. Staying past your slot costs {formatPaisa(charger.unattendedFeePaisa)} per hour after a 15-minute grace period.
+            </Text>
+          </Stack>
+        )}
       </View>
 
       {/* Payment */}
       <Stack gap="sm">
         <Text variant="label">Pay with</Text>
         <View accessibilityRole="radiogroup" accessibilityLabel="Payment method" style={styles.payments}>
-          {accepted.map((p, i) => {
-            const on = p.id === selectedPayment;
+          {PAYMENT_OPTIONS.map((p, i) => {
+            const on = p.id === payment;
             return (
               <React.Fragment key={p.id}>
                 {i > 0 ? <Divider inset={56} /> : null}
@@ -345,13 +369,26 @@ export const BookingModal: React.FC<BookingModalProps> = ({ charger, vehicles, v
       <Callout
         icon="information-circle-outline"
         title="Free cancellation up to 2 hours before"
-        message="Full refund up to 2 hours before the start, 50% within 2 hours, no refund once the slot has started."
+        message="Full refund up to 2 hours before the start and 50% after that. If the host cancels, you get everything back."
       />
     </Sheet>
   );
 };
 
 const useStyles = makeStyles((t) => ({
+  days: { gap: t.space.sm, paddingRight: t.space.sm },
+  day: {
+    minWidth: 92,
+    minHeight: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: t.radius.md,
+    borderWidth: 1,
+    borderColor: t.colors.borderStrong,
+    backgroundColor: t.colors.surface,
+    paddingHorizontal: t.space.md,
+    paddingVertical: t.space.xs,
+  },
   slots: { flexDirection: 'row', flexWrap: 'wrap', gap: t.space.sm },
   slot: {
     flexBasis: '22%',

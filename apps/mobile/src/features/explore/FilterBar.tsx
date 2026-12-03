@@ -125,7 +125,7 @@ export function FilterChips({ filters, onChange, vehicle, floating = true, wrap 
                 accessibilityState={{ checked: on }}
                 style={({ pressed }) => [styles.option, on && styles.optionOn, pressed && { backgroundColor: t.colors.pressed }]}
               >
-                <Icon name={c === 'M-2 Motorway' ? 'car-outline' : c === 'all' ? 'globe-outline' : 'business-outline'} size="md" tone={on ? 'primary' : 'secondary'} />
+                <Icon name={c === 'M-2 Corridor' ? 'car-outline' : c === 'all' ? 'globe-outline' : 'business-outline'} size="md" tone={on ? 'primary' : 'secondary'} />
                 <Text variant="body" weight={on ? 'semibold' : 'regular'} style={styles.optionText}>
                   {cityLabel(c)}
                 </Text>

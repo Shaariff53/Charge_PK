@@ -3,14 +3,13 @@ import { View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCharger, useChargers, useCreateBooking, useVehicles } from '@/hooks';
-import { useActiveSession } from '@/hooks/useActiveSession';
-import { useCreateDispute } from '@/hooks/useDisputes';
+import { useReportListing } from '@/hooks/useDisputes';
 import { BookingModal } from '@/components/BookingModal';
 import { HostDetailModal } from '@/components/HostDetailModal';
 import { InteractiveMap } from '@/components/InteractiveMap';
 import { useAppStore } from '@/store/appStore';
-import { ENV } from '@/config/env';
-import { formatPaisa, type Booking } from '@/types';
+import type { BookingSlot } from '@/services';
+import { formatPaisa, type PaymentMethodType } from '@/types';
 import {
   Avatar,
   Badge,
@@ -30,32 +29,12 @@ import {
   Text,
   TopBar,
   makeStyles,
-  useConfirm,
   useTheme,
   useToast,
 } from '@/ui';
-import { availability, formatKm, formatKw, isCompatible, publicArea, solarShare } from '@/features/explore/chargerUtils';
+import { availability, formatKm, formatKw, hasDistance, isCompatible, publicArea } from '@/features/explore/chargerUtils';
 import { Callout, FactTile, HostTrustBadges, PhotoCarousel, ReportSheet, ReviewItem, type ReviewData } from '@/features/explore/DetailParts';
-import { centerCamera, fuzz } from '@/features/explore/geo';
-
-const FALLBACK_PHOTOS = [
-  'https://images.unsplash.com/photo-1593941707882-a5bba14938c7?w=800&auto=format&fit=crop',
-  'https://images.unsplash.com/photo-1558441719-8b489c63f771?w=800&auto=format&fit=crop',
-  'https://images.unsplash.com/photo-1617788138017-80ad40651399?w=800&auto=format&fit=crop',
-];
-
-const FALLBACK_RULES = [
-  'Strictly reverse park into the designated EV bay',
-  'No smoking or vaping on residential premises',
-  'Please do not block the host driveway or entrance gate',
-  'Contact host on Charge.pk chat if gate is locked upon arrival',
-];
-
-const FALLBACK_REVIEWS: ReviewData[] = [
-  { id: 'rev-1', author: 'Zubair Ahmed', vehicle: 'BYD Atto 3', rating: 5, comment: 'Flawless 22kW charging. Host Hamza served hot chai while I waited. Safe neighborhood!', date: '2026-11-15T10:30:00Z' },
-  { id: 'rev-2', author: 'Fatima Noor', vehicle: 'Deepal S07', rating: 5, comment: 'Great solar net-metered rate. Clean driveway and long cable easily reached both sides.', date: '2026-11-12T16:45:00Z' },
-  { id: 'rev-3', author: 'Ali Raza', vehicle: 'MG4 EV', rating: 4.8, comment: 'Reliable power, no voltage dips even during afternoon peak. Highly recommend.', date: '2026-11-08T09:15:00Z' },
-];
+import { centerCamera } from '@/features/explore/geo';
 
 const AMENITY: Record<string, { label: string; icon: 'cafe-outline' | 'wifi-outline' | 'business-outline' | 'water-outline' }> = {
   chai: { label: 'Chai', icon: 'cafe-outline' },
@@ -71,22 +50,18 @@ export default function ChargerDetailRoute() {
   const styles = useStyles();
   const insets = useSafeAreaInsets();
   const toast = useToast();
-  const confirm = useConfirm();
 
   const { data: charger, isLoading, isError, refetch } = useCharger(id);
   const { data: allChargers = [] } = useChargers();
   const { data: vehicles = [] } = useVehicles();
-  const { startSession } = useActiveSession();
   const createBookingMutation = useCreateBooking();
-  const createDispute = useCreateDispute();
-  const user = useAppStore((s) => s.user);
+  const reportListing = useReportListing();
   const favorites = useAppStore((state) => state.favorites);
   const toggleFavorite = useAppStore((state) => state.toggleFavorite);
 
   const [bookingVisible, setBookingVisible] = useState(false);
   const [hostVisible, setHostVisible] = useState(false);
   const [reportVisible, setReportVisible] = useState(false);
-  const [starting, setStarting] = useState(false);
 
   const goBack = () => (router.canGoBack() ? router.back() : router.replace('/(driver)/(tabs)/explore'));
 
@@ -126,50 +101,19 @@ export default function ChargerDetailRoute() {
   const defaultVehicle = vehicles.find((v) => v.isDefault) || vehicles[0];
   const compatible = isCompatible(charger, defaultVehicle);
   const status = availability(charger);
-  const solar = solarShare(charger);
   const isFav = favorites.includes(charger.id);
-  const photos = charger.photos && charger.photos.length > 0 ? charger.photos : FALLBACK_PHOTOS;
-  const houseRules = charger.houseRules && charger.houseRules.length > 0 ? charger.houseRules : FALLBACK_RULES;
-  const reviews: ReviewData[] = charger.reviewsList && charger.reviewsList.length > 0 ? charger.reviewsList : FALLBACK_REVIEWS;
+  const photos = charger.photos ?? [];
+  const houseRules = charger.houseRules ?? [];
+  const reviews: ReviewData[] = charger.reviewsList ?? [];
   const hostListings = allChargers.filter((c) => c.hostId === charger.hostId).length;
-  const commissionPercent = Math.round(ENV.COMMISSION_RATE * 100);
-  const exampleKwh = 20;
-  const exampleEnergy = exampleKwh * charger.ratePerKwhPaisa;
-  const exampleTotal = exampleEnergy + Math.round(exampleEnergy * ENV.COMMISSION_RATE);
   const area = publicArea(charger);
-  const approx = fuzz(charger.coordinates, charger.id);
+  // Already approximate: the server never sends drivers the exact location.
+  const approx = charger.coordinates;
+  const bayPerHour = charger.parkingPerHourPaisa ?? 0;
 
-  const handleInstantCharge = async () => {
-    const ok = await confirm({
-      title: 'Start charging now?',
-      message: `You pay ${formatPaisa(charger.ratePerKwhPaisa)} per kWh for the energy delivered, plus a ${commissionPercent}% platform fee. Stop any time.`,
-      confirmLabel: 'Start charging',
-      icon: 'flash-outline',
-    });
-    if (!ok) return;
-    setStarting(true);
-    try {
-      await startSession({
-        chargerId: charger.id,
-        chargerName: charger.name,
-        hostName: charger.hostName,
-        driverId: user?.id || 'usr-901',
-        vehicleName: defaultVehicle ? `${defaultVehicle.make} ${defaultVehicle.model}` : 'EV Vehicle',
-        ratePerKwhPaisa: charger.ratePerKwhPaisa,
-        solarPercentage: charger.solarPercentage,
-        powerKw: charger.powerKw,
-      });
-      router.replace('/(driver)/(tabs)/charge');
-    } catch (err: unknown) {
-      toast({ message: err instanceof Error ? err.message : 'Could not start charging. Try again.', tone: 'danger' });
-    } finally {
-      setStarting(false);
-    }
-  };
-
-  const handleConfirmBooking = async (booking: Booking) => {
-    await createBookingMutation.mutateAsync(booking);
-    router.replace('/(driver)/(tabs)/bookings');
+  const handleConfirmBooking = async (input: BookingSlot & { paymentMethod: PaymentMethodType }) => {
+    const booking = await createBookingMutation.mutateAsync(input);
+    router.replace({ pathname: '/booking/[id]', params: { id: booking.id } });
   };
 
   const footer = (
@@ -184,7 +128,7 @@ export default function ChargerDetailRoute() {
           </Text>
         </Row>
         <Text variant="caption" tone="tertiary" numberOfLines={1}>
-          + {commissionPercent}% platform fee, nothing else
+          + {formatPaisa(bayPerHour)} per hour for the bay
         </Text>
       </Stack>
       <Button title="Book" icon="calendar-outline" size="lg" onPress={() => setBookingVisible(true)} style={styles.bookButton} />
@@ -221,19 +165,32 @@ export default function ChargerDetailRoute() {
             {charger.name}
           </Text>
           <Row gap="xs" wrap>
-            <Rating value={charger.rating} count={charger.reviewCount} size="md" />
-            <Text variant="subhead" tone="tertiary">
-              ·
-            </Text>
+            {charger.reviewCount > 0 ? (
+              <>
+                <Rating value={charger.rating} count={charger.reviewCount} size="md" />
+                <Text variant="subhead" tone="tertiary">
+                  ·
+                </Text>
+              </>
+            ) : (
+              <>
+                <Badge label="New" tone="primary" size="md" />
+                <Text variant="subhead" tone="tertiary">
+                  ·
+                </Text>
+              </>
+            )}
             <Text variant="subhead" tone="secondary">
               {area}
             </Text>
             <Text variant="subhead" tone="tertiary">
               ·
             </Text>
-            <Text variant="subhead" tone="secondary" tabular>
-              {formatKm(charger.distanceKm)} away
-            </Text>
+            {hasDistance(charger.distanceKm) ? (
+              <Text variant="subhead" tone="secondary" tabular>
+                {formatKm(charger.distanceKm)} away
+              </Text>
+            ) : null}
           </Row>
           <Row gap="xs" wrap style={styles.badges}>
             <Badge label={status.label} tone={status.tone} dot size="md" />
@@ -265,29 +222,11 @@ export default function ChargerDetailRoute() {
           <SectionHeader title="Key facts" />
           <View style={styles.facts}>
             <FactTile icon="flash-outline" label="Power" value={formatKw(charger.powerKw)} />
-            <FactTile icon="git-commit-outline" label="Connector" value={charger.connectorType} />
-            <FactTile icon="pricetag-outline" label="Price" value={`${formatPaisa(charger.ratePerKwhPaisa)} / kWh`} />
-            <FactTile icon="sunny-outline" label="Solar share" value={solar !== null ? `${solar}%` : 'Grid only'} tone="solar" />
+            <FactTile icon="git-commit-outline" label={(charger.connectors?.length ?? 1) > 1 ? 'Connectors' : 'Connector'} value={(charger.connectors ?? [charger.connectorType]).join(', ')} />
+            <FactTile icon="pricetag-outline" label="Energy" value={`${formatPaisa(charger.ratePerKwhPaisa)} / kWh`} />
+            <FactTile icon="sunny-outline" label="Power source" value={charger.isSolarNetMetered ? 'Solar and grid' : 'Grid'} tone="solar" />
           </View>
         </Stack>
-
-        {/* Charge now */}
-        {charger.available ? (
-          <Card variant="filled">
-            <Row gap="md">
-              <View style={styles.nowIcon}>
-                <Icon name="flash" size="md" tone="primary" />
-              </View>
-              <Stack flex={1} gap="xxs">
-                <Text variant="label">Already parked here?</Text>
-                <Text variant="footnote" tone="secondary">
-                  Start a session now and pay only for the energy you use.
-                </Text>
-              </Stack>
-              <Button title="Start" variant="secondary" size="sm" loading={starting} onPress={handleInstantCharge} />
-            </Row>
-          </Card>
-        ) : null}
 
         {/* Host */}
         <Stack gap="md">
@@ -324,9 +263,11 @@ export default function ChargerDetailRoute() {
             <Text variant="body" style={styles.flex1}>
               {area}
             </Text>
-            <Text variant="subhead" tone="secondary" tabular>
-              {formatKm(charger.distanceKm)} away
-            </Text>
+            {hasDistance(charger.distanceKm) ? (
+              <Text variant="subhead" tone="secondary" tabular>
+                {formatKm(charger.distanceKm)} away
+              </Text>
+            ) : null}
           </Row>
           <Callout
             icon="lock-closed-outline"
@@ -361,11 +302,11 @@ export default function ChargerDetailRoute() {
                 </Text>
               </Row>
             ) : null}
-            {solar !== null ? (
+            {charger.isSolarNetMetered ? (
               <Row gap="md" align="flex-start">
                 <Icon name="sunny-outline" size="md" tone="solar" />
                 <Text variant="callout" style={styles.flex1}>
-                  About {solar}% of the energy comes from rooftop solar{charger.powerGrid ? ` (${charger.powerGrid})` : ''}.
+                  Powered by rooftop solar, topped up from the grid.
                 </Text>
               </Row>
             ) : null}
@@ -380,19 +321,21 @@ export default function ChargerDetailRoute() {
         </Stack>
 
         {/* House rules */}
-        <Stack gap="md">
-          <SectionHeader title="House rules" />
+        {houseRules.length > 0 ? (
           <Stack gap="md">
-            {houseRules.map((rule) => (
-              <Row key={rule} gap="md" align="flex-start">
-                <Icon name="checkmark-circle-outline" size="md" tone="success" />
-                <Text variant="callout" style={styles.flex1}>
-                  {rule}
-                </Text>
-              </Row>
-            ))}
+            <SectionHeader title="House rules" />
+            <Stack gap="md">
+              {houseRules.map((rule) => (
+                <Row key={rule} gap="md" align="flex-start">
+                  <Icon name="checkmark-circle-outline" size="md" tone="success" />
+                  <Text variant="callout" style={styles.flex1}>
+                    {rule}
+                  </Text>
+                </Row>
+              ))}
+            </Stack>
           </Stack>
-        </Stack>
+        ) : null}
 
         {/* Pricing */}
         <Stack gap="md">
@@ -409,15 +352,15 @@ export default function ChargerDetailRoute() {
               </Row>
               <Row justify="space-between">
                 <Text variant="callout" tone="secondary">
-                  Platform fee
+                  Bay
                 </Text>
                 <Text variant="label" tabular>
-                  {commissionPercent}% of energy
+                  {formatPaisa(bayPerHour)} per hour
                 </Text>
               </Row>
               <Row justify="space-between">
                 <Text variant="callout" tone="secondary">
-                  Idle fee after your slot
+                  Overstay, after a 15-minute grace period
                 </Text>
                 <Text variant="label" tabular>
                   {formatPaisa(charger.unattendedFeePaisa)} per hour
@@ -425,7 +368,8 @@ export default function ChargerDetailRoute() {
               </Row>
               <Divider />
               <Text variant="footnote" tone="secondary">
-                Example: {exampleKwh} kWh costs {formatPaisa(exampleTotal)} in total. You see the full breakdown before you pay.
+                Energy is billed from the charger&apos;s meter readings at the start and end of your session. You see the full estimate before you book
+                {charger.minBookingMinutes ? `; the shortest booking is ${charger.minBookingMinutes / 60} ${charger.minBookingMinutes === 60 ? 'hour' : 'hours'}` : ''}.
               </Text>
             </Stack>
           </Card>
@@ -442,31 +386,38 @@ export default function ChargerDetailRoute() {
         {/* Reviews */}
         <Stack gap="lg">
           <SectionHeader title="Reviews" />
-          <Row gap="md">
-            <Text variant="display" tabular>
-              {charger.rating.toFixed(1)}
+          {charger.reviewCount === 0 ? (
+            <Text variant="callout" tone="secondary">
+              No reviews yet. Drivers can review a charger after a completed session.
             </Text>
-            <Stack gap="xxs">
-              <Row gap="xxs">
-                {[1, 2, 3, 4, 5].map((n) => (
-                  <Icon key={n} name={n <= Math.round(charger.rating) ? 'star' : 'star-outline'} size="sm" color={t.colors.solar} />
-                ))}
+          ) : (
+            <>
+              <Row gap="md">
+                <Text variant="display" tabular>
+                  {charger.rating.toFixed(1)}
+                </Text>
+                <Stack gap="xxs">
+                  <Row gap="xxs">
+                    {[1, 2, 3, 4, 5].map((n) => (
+                      <Icon key={n} name={n <= Math.round(charger.rating) ? 'star' : 'star-outline'} size="sm" color={t.colors.solar} />
+                    ))}
+                  </Row>
+                  <Text variant="footnote" tone="secondary">
+                    {charger.reviewCount} {charger.reviewCount === 1 ? 'review' : 'reviews'} from drivers
+                  </Text>
+                </Stack>
               </Row>
-              <Text variant="footnote" tone="secondary">
-                {charger.reviewCount} reviews from drivers
-              </Text>
-            </Stack>
-          </Row>
-          <Stack gap="xl">
-            {reviews.map((r, i) => (
-              <React.Fragment key={r.id}>
-                {i > 0 ? <Divider /> : null}
-                <ReviewItem review={r} hostName={charger.hostName} />
-              </React.Fragment>
-            ))}
-          </Stack>
+              <Stack gap="xl">
+                {reviews.map((r, i) => (
+                  <React.Fragment key={r.id}>
+                    {i > 0 ? <Divider /> : null}
+                    <ReviewItem review={r} hostName={charger.hostName} />
+                  </React.Fragment>
+                ))}
+              </Stack>
+            </>
+          )}
         </Stack>
-
         <Button title="Report this listing" icon="flag-outline" variant="ghost" onPress={() => setReportVisible(true)} style={styles.report} />
       </Stack>
 
@@ -484,18 +435,12 @@ export default function ChargerDetailRoute() {
       <ReportSheet
         visible={reportVisible}
         onClose={() => setReportVisible(false)}
-        submitting={createDispute.isPending}
+        submitting={reportListing.isPending}
         onSubmit={async (r, details) => {
           try {
-            await createDispute.mutateAsync({
-              chargerId: charger.id,
-              reason: r.reason,
-              description: details ? `${r.label}. ${details}` : r.label,
-              photos: [],
-              contactPhone: user?.phone ?? '',
-            });
+            await reportListing.mutateAsync({ chargerId: charger.id, reason: r.reason, details: details ? `${r.label}. ${details}` : r.label });
             setReportVisible(false);
-            toast({ message: 'Thanks for the report. Our team will check this listing within 2 hours.', tone: 'success' });
+            toast({ message: 'Thanks for the report. Our team will look into this listing.', tone: 'success' });
           } catch (err: unknown) {
             toast({ message: err instanceof Error ? err.message : 'Could not send the report. Try again.', tone: 'danger' });
           }

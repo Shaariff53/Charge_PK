@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
-import { useAddReviewReply } from '@/hooks/useChargers';
+import type { PayoutAccountDto } from '@charge-pk/shared';
+import { useReplyToReview } from '@/hooks/useChargers';
 import { useUpdatePayoutAccount } from '@/hooks/usePayouts';
 import type { PayoutAccount } from '@/types';
 import { Button, Icon, Row, SegmentedControl, Sheet, Stack, Text, TextField, useToast } from '@/ui';
 import {
-  maskAccount,
   normaliseAccountNumber,
   PAYOUT_METHOD_LABEL,
   validateAccountNumber,
@@ -17,7 +17,7 @@ type Method = PayoutAccount['method'];
  * Edit where payouts go. The saved number is never shown in full: the field starts empty and
  * leaving it empty keeps the current account number.
  */
-export function PayoutAccountSheet({ visible, account, onClose }: { visible: boolean; account?: PayoutAccount; onClose: () => void }) {
+export function PayoutAccountSheet({ visible, account, onClose }: { visible: boolean; account?: PayoutAccountDto | null; onClose: () => void }) {
   const toast = useToast();
   const updateAccountMutation = useUpdatePayoutAccount();
   const [method, setMethod] = useState<Method>('raast');
@@ -54,20 +54,19 @@ export function PayoutAccountSheet({ visible, account, onClose }: { visible: boo
       await updateAccountMutation.mutateAsync({
         method,
         accountTitle: title.trim(),
-        accountNumber: keepsCurrentNumber ? account!.accountNumber : normaliseAccountNumber(number),
+        ...(keepsCurrentNumber ? {} : { accountNumber: normaliseAccountNumber(number) }),
         bankName: method === 'raast' ? bank.trim() : undefined,
-        isDefault: true,
       });
       onClose();
       toast({ message: 'Payout account saved.', tone: 'success' });
-    } catch {
-      toast({ message: 'Could not save your payout account. Try again.', tone: 'danger' });
+    } catch (err: unknown) {
+      toast({ message: err instanceof Error ? err.message : 'Could not save your payout account. Try again.', tone: 'danger' });
     }
   };
 
   const isWallet = method !== 'raast';
   const currentHint =
-    account && account.method === method ? `Current: ${PAYOUT_METHOD_LABEL[account.method]} ${maskAccount(account.accountNumber)}. Leave empty to keep it.` : undefined;
+    account && account.method === method ? `Current: ${PAYOUT_METHOD_LABEL[account.method]} ${account.accountNumberMasked}. Leave empty to keep it.` : undefined;
 
   return (
     <Sheet
@@ -141,15 +140,13 @@ export function PayoutAccountSheet({ visible, account, onClose }: { visible: boo
 /** Public reply to a driver's review. */
 export function ReplySheet({
   review,
-  chargerId,
   onClose,
 }: {
   review: { id: string; author: string; comment: string } | null;
-  chargerId?: string;
   onClose: () => void;
 }) {
   const toast = useToast();
-  const addReviewReplyMutation = useAddReviewReply();
+  const addReviewReplyMutation = useReplyToReview();
   const [text, setText] = useState('');
   const [tried, setTried] = useState(false);
 
@@ -167,9 +164,9 @@ export function ReplySheet({
 
   const submit = async () => {
     setTried(true);
-    if (error || !review || !chargerId) return;
+    if (error || !review) return;
     try {
-      await addReviewReplyMutation.mutateAsync({ chargerId, reviewId: review.id, replyText: text.trim() });
+      await addReviewReplyMutation.mutateAsync({ reviewId: review.id, reply: text.trim() });
       onClose();
       toast({ message: 'Reply posted on your listing.', tone: 'success' });
     } catch {

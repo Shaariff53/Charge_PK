@@ -6,7 +6,8 @@ import type { NotificationItem } from '@/types';
 import { AppHaptics } from '@/utils/haptics';
 import { groupByDay, shortTimeLabel } from '@/features/shared/dates';
 import { sentenceCase } from '@/features/shared/format';
-import { useNotificationsStore } from '@/features/shared/notificationsStore';
+import { useMarkNotificationsRead, useNotifications } from '@/hooks/useNotifications';
+import { useAppStore } from '@/store/appStore';
 import {
   badgeColors,
   Button,
@@ -24,30 +25,56 @@ import {
   type IconName,
 } from '@/ui';
 
-const TYPE_META: Record<NotificationItem['type'], { icon: IconName; tone: BadgeTone; target: Href; hint: string }> = {
-  booking: { icon: 'calendar-outline', tone: 'primary', target: '/booking/bk-101', hint: 'Opens the booking' },
-  session: { icon: 'flash-outline', tone: 'success', target: '/(driver)/(tabs)/charge', hint: 'Opens your charging session' },
-  payment: { icon: 'receipt-outline', tone: 'info', target: '/(driver)/(tabs)/bookings', hint: 'Opens your bookings and receipts' },
-  system: { icon: 'megaphone-outline', tone: 'neutral', target: '/(driver)/(tabs)/explore', hint: 'Opens the charger map' },
+const TYPE_META: Record<NotificationItem['type'], { icon: IconName; tone: BadgeTone }> = {
+  booking: { icon: 'calendar-outline', tone: 'primary' },
+  session: { icon: 'flash-outline', tone: 'success' },
+  payment: { icon: 'receipt-outline', tone: 'info' },
+  system: { icon: 'megaphone-outline', tone: 'neutral' },
 };
+
+type Item = NotificationItem & { bookingId: string | null; chargerId: string | null };
+
+/** Where a notification leads: its booking, the host's listings, or nowhere. */
+function targetOf(n: Item, isHost: boolean): { href: Href; hint: string } | null {
+  if (n.bookingId) return { href: { pathname: '/booking/[id]', params: { id: n.bookingId } }, hint: 'Opens the booking' };
+  if (n.chargerId && isHost) return { href: '/(host)/(tabs)/chargers', hint: 'Opens your chargers' };
+  return null;
+}
 
 export default function NotificationsScreen() {
   const router = useRouter();
   const { t } = useTranslation();
-  const items = useNotificationsStore((s) => s.items);
-  const markRead = useNotificationsStore((s) => s.markRead);
-  const markAllRead = useNotificationsStore((s) => s.markAllRead);
-
-  const unread = items.filter((n) => !n.read).length;
+  const isHost = useAppStore((s) => s.activeRole === 'host');
+  const { data, isLoading } = useNotifications();
+  const markReadMutation = useMarkNotificationsRead();
+  const items: Item[] = useMemo(
+    () =>
+      (data?.notifications ?? []).map((n) => ({
+        id: n.id,
+        title: n.title,
+        message: n.body,
+        time: '',
+        read: n.read,
+        type: n.type,
+        createdAt: n.createdAt,
+        bookingId: n.bookingId,
+        chargerId: n.chargerId,
+      })),
+    [data]
+  );
+  const unread = data?.unread ?? 0;
+  const markRead = (id: string) => markReadMutation.mutate([id]);
+  const markAllRead = () => markReadMutation.mutate(undefined);
   const groups = useMemo(
     () => groupByDay([...items].sort((a, b) => b.createdAt.localeCompare(a.createdAt)), (n) => n.createdAt),
     [items]
   );
 
-  const open = (n: NotificationItem) => {
+  const open = (n: Item) => {
     AppHaptics.selection();
-    markRead(n.id);
-    router.push(TYPE_META[n.type].target);
+    if (!n.read) markRead(n.id);
+    const target = targetOf(n, isHost);
+    if (target) router.push(target.href);
   };
 
   return (
@@ -74,7 +101,7 @@ export default function NotificationsScreen() {
         />
       }
     >
-      {items.length === 0 ? (
+      {isLoading ? null : items.length === 0 ? (
         <EmptyState icon="notifications-off-outline" title={sentenceCase(t('notifications.emptyTitle'))} message={t('notifications.emptySub')} />
       ) : (
         <Stack gap="xxl">
@@ -87,7 +114,7 @@ export default function NotificationsScreen() {
                 {g.items.map((n, i) => (
                   <View key={n.id}>
                     {i > 0 ? <Divider inset={68} /> : null}
-                    <NotificationRow item={n} onPress={() => open(n)} />
+                    <NotificationRow item={n} hint={targetOf(n, isHost)?.hint} onPress={() => open(n)} />
                   </View>
                 ))}
               </Card>
@@ -99,7 +126,7 @@ export default function NotificationsScreen() {
   );
 }
 
-function NotificationRow({ item, onPress }: { item: NotificationItem; onPress: () => void }) {
+function NotificationRow({ item, hint, onPress }: { item: NotificationItem; hint?: string; onPress: () => void }) {
   const t = useTheme();
   const styles = useStyles();
   const meta = TYPE_META[item.type];
@@ -111,7 +138,7 @@ function NotificationRow({ item, onPress }: { item: NotificationItem; onPress: (
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={`${item.read ? '' : 'Unread. '}${item.title}. ${item.message}. ${time}`}
-      accessibilityHint={meta.hint}
+      accessibilityHint={hint}
       style={({ pressed }) => [styles.row, pressed && { backgroundColor: t.colors.pressed }]}
     >
       <View style={[styles.icon, { backgroundColor: colors.bg }]}>

@@ -1,7 +1,7 @@
-import { PayoutSummary, PayoutAccount, PayoutRecord } from '@/types';
+import type { EarningsDto, PayoutAccountBody, PayoutAccountDto } from '@charge-pk/shared';
 
 export interface IPayoutRepository {
-  getPayoutSummary(hostId: string): Promise<PayoutSummary>;
-  updatePayoutAccount(hostId: string, account: PayoutAccount): Promise<PayoutAccount>;
-  requestPayout(hostId: string, amountPaisa: number): Promise<PayoutRecord>;
+  getEarnings(): Promise<EarningsDto>;
+  updatePayoutAccount(account: PayoutAccountBody): Promise<PayoutAccountDto>;
+  requestPayout(amountPaisa: number): Promise<EarningsDto>;
 }

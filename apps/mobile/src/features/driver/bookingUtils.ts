@@ -1,4 +1,3 @@
-import { ENV } from '@/config/env';
 import type { Booking, BookingStatus, PaymentMethodType } from '@/types';
 import type { BadgeTone, IconName } from '@/ui';
 
@@ -8,7 +7,7 @@ export type BookingTab = 'upcoming' | 'past' | 'cancelled';
 export const BOOKING_TAB_STATUSES: Record<BookingTab, BookingStatus[]> = {
   upcoming: ['pending', 'approved', 'active'],
   past: ['completed', 'no_show', 'disputed'],
-  cancelled: ['cancelled', 'rejected'],
+  cancelled: ['cancelled', 'rejected', 'expired'],
 };
 
 /** The exact address, gate code and chat with the host only unlock once the host has accepted. */
@@ -26,22 +25,28 @@ export interface StatusMeta {
 }
 
 export function bookingStatusMeta(b: Booking): StatusMeta {
+  const host = b.viewerRole === 'host';
+  const other = host ? (b.driverName ?? 'The driver') : b.hostName;
   switch (b.status) {
     case 'pending':
-      return {
-        label: 'Awaiting host',
-        tone: 'warning',
-        icon: 'time-outline',
-        title: 'Waiting for the host',
-        next: `We sent your request to ${b.hostName}. You will get a notification when they reply. The exact address and chat unlock once they accept.`,
-      };
+      return host
+        ? { label: 'New request', tone: 'warning', icon: 'time-outline', title: 'Booking request', next: `${other} wants to charge here. Accept or decline before the start time, or it expires.` }
+        : {
+            label: 'Awaiting host',
+            tone: 'warning',
+            icon: 'time-outline',
+            title: 'Waiting for the host',
+            next: `We sent your request to ${other}. You will get a notification when they reply. The exact address unlocks once they accept.`,
+          };
     case 'approved':
       return {
         label: 'Confirmed',
         tone: 'success',
         icon: 'checkmark-circle-outline',
         title: 'Booking confirmed',
-        next: 'Drive to the address below at your slot time. Once you have plugged in, tap Start charging.',
+        next: host
+          ? `${other} is coming at the time below. When the car is plugged in, either of you enters the meter reading to start.`
+          : 'Go to the address below at your slot time. Once you have plugged in, tap Start charging and enter the meter reading.',
       };
     case 'active':
       return {
@@ -49,7 +54,7 @@ export function bookingStatusMeta(b: Booking): StatusMeta {
         tone: 'primary',
         icon: 'flash-outline',
         title: 'Charging now',
-        next: 'Your car is charging. Follow the battery level and cost live on the Charge tab.',
+        next: 'When charging is done, enter the meter reading again to finish. The bill is worked out from the two readings.',
       };
     case 'completed':
       return {
@@ -57,7 +62,7 @@ export function bookingStatusMeta(b: Booking): StatusMeta {
         tone: 'neutral',
         icon: 'checkmark-done-outline',
         title: 'Charging complete',
-        next: b.rating ? 'Thanks for rating this host. Your receipt is below.' : 'How did it go? A quick rating helps other drivers choose.',
+        next: host ? 'The final bill is below.' : b.rating ? 'Thanks for your rating. The final bill is below.' : 'How did it go? A quick rating helps other drivers choose.',
       };
     case 'cancelled':
       return {
@@ -65,23 +70,31 @@ export function bookingStatusMeta(b: Booking): StatusMeta {
         tone: 'danger',
         icon: 'close-circle-outline',
         title: 'Booking cancelled',
-        next: b.cancelReason ? `Reason: ${b.cancelReason}.` : 'This booking was cancelled.',
+        next: `${b.cancelledBy ? `Cancelled by the ${b.cancelledBy}. ` : ''}${b.cancelReason ? `Reason: ${b.cancelReason}` : ''}`.trim() || 'This booking was cancelled.',
       };
     case 'rejected':
       return {
         label: 'Declined',
         tone: 'danger',
         icon: 'close-circle-outline',
-        title: 'The host declined',
-        next: 'The host could not take this booking. Your payment is refunded in full.',
+        title: host ? 'You declined this request' : 'The host declined',
+        next: `${b.rejectReason ? `"${b.rejectReason}" ` : ''}No payment was taken.`,
+      };
+    case 'expired':
+      return {
+        label: 'Expired',
+        tone: 'neutral',
+        icon: 'hourglass-outline',
+        title: 'Request expired',
+        next: host ? 'This request was not answered before its start time.' : `${other} did not answer before the start time. No payment was taken; try another charger.`,
       };
     case 'no_show':
       return {
         label: 'No-show',
         tone: 'warning',
         icon: 'alert-circle-outline',
-        title: 'Marked as no-show',
-        next: 'You did not arrive within 30 minutes of the start time, so the slot was released.',
+        title: 'No session',
+        next: 'The booking time passed without a charging session being started.',
       };
     case 'disputed':
       return {
@@ -109,35 +122,25 @@ export function formatSlot(b: Booking): string {
   return `${formatClock(b.startTime)}–${formatClock(b.endTime)}`;
 }
 
-/** "Today", "Tomorrow", "Nov 14, 2026" stay readable; "2026-11-17" becomes "Tue, 17 Nov". */
+/** Today in Pakistan, as YYYY-MM-DD. */
+const pktToday = (offsetDays = 0) => new Date(Date.now() + 5 * 3_600_000 + offsetDays * 86_400_000).toISOString().slice(0, 10);
+
+/** "Today", "Tomorrow", or "Tue, 17 Nov" (dates are Pakistan dates). */
 export function formatBookingDate(b: Booking): string {
-  if (/^\d{4}-\d{2}-\d{2}/.test(b.date)) {
-    const d = new Date(b.date);
-    if (!Number.isNaN(d.getTime())) return d.toLocaleDateString('en-PK', { weekday: 'short', day: 'numeric', month: 'short' });
+  if (/^\d{4}-\d{2}-\d{2}$/.test(b.date)) {
+    if (b.date === pktToday()) return 'Today';
+    if (b.date === pktToday(1)) return 'Tomorrow';
+    if (b.date === pktToday(-1)) return 'Yesterday';
+    return new Date(`${b.date}T00:00:00Z`).toLocaleDateString('en-PK', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' });
   }
   return b.date;
 }
 
-/** Best-effort start time of a booking, used for the cancellation policy. */
-export function bookingStart(b: Booking, now = new Date()): Date | null {
-  if (b.startTime.includes('T')) {
-    const d = new Date(b.startTime);
-    return Number.isNaN(d.getTime()) ? null : d;
-  }
-  const [h, m] = b.startTime.split(':').map(Number);
-  if (h === undefined || m === undefined || Number.isNaN(h) || Number.isNaN(m)) return null;
-  let d: Date;
-  if (b.date === 'Today') d = new Date(now);
-  else if (b.date === 'Tomorrow') {
-    d = new Date(now);
-    d.setDate(d.getDate() + 1);
-  } else {
-    const parsed = new Date(b.date);
-    if (Number.isNaN(parsed.getTime())) return null;
-    d = parsed;
-  }
-  d.setHours(h, m, 0, 0);
-  return d;
+/** When the booking starts. */
+export function bookingStart(b: Booking): Date | null {
+  if (!b.startAt) return null;
+  const d = new Date(b.startAt);
+  return Number.isNaN(d.getTime()) ? null : d;
 }
 
 export function formatHours(hours: number): string {
@@ -160,31 +163,25 @@ export const PAYMENT_LABEL: Record<PaymentMethodType, string> = {
 };
 
 export interface PriceBreakdown {
+  bayPaisa: number;
   energyPaisa: number;
-  serviceFeePaisa: number;
-  /** Service fee as a whole percentage of the energy cost, or null when there is none. */
-  serviceFeePercent: number | null;
+  overstayPaisa: number;
   totalPaisa: number;
+  /** Charge.pk's commission and the host's share of the total. */
+  commissionPaisa: number;
+  hostPaisa: number;
 }
 
-/**
- * Splits a booking total into what goes to the host (energy) and the platform service fee.
- * Uses the stored split when present; older bookings without one are derived so the lines
- * always add up to the total.
- */
+/** The booking's bill: estimated until the session ends, then final from the meter readings. */
 export function bookingPriceBreakdown(b: Booking): PriceBreakdown {
-  const total = b.totalCostPaisa;
-  let energy = b.chargerFeePaisa ?? Math.round(b.estimatedKwh * b.ratePerKwhPaisa);
-  let fee = b.platformFeePaisa ?? total - energy;
-  if (fee < 0 || energy + fee !== total) {
-    energy = Math.round(total / (1 + ENV.COMMISSION_RATE));
-    fee = total - energy;
-  }
+  const lines = b.priceLines ?? { bayPaisa: 0, energyPaisa: b.totalCostPaisa, overstayPaisa: 0 };
   return {
-    energyPaisa: energy,
-    serviceFeePaisa: fee,
-    serviceFeePercent: fee > 0 && energy > 0 ? Math.round((fee / energy) * 100) : null,
-    totalPaisa: total,
+    bayPaisa: lines.bayPaisa,
+    energyPaisa: lines.energyPaisa,
+    overstayPaisa: lines.overstayPaisa,
+    totalPaisa: b.totalCostPaisa,
+    commissionPaisa: b.platformFeePaisa ?? 0,
+    hostPaisa: b.chargerFeePaisa ?? b.totalCostPaisa,
   };
 }
 
@@ -194,21 +191,17 @@ export interface RefundPreview {
   rule: string;
 }
 
-/** Cancellation policy: full refund until 2 hours before the start (or while still pending), then 50%. */
+/** Cancellation policy: everything back until 2 hours before the start (or while still pending), then 50%. */
 export function refundPreview(b: Booking, now = new Date()): RefundPreview {
-  let percent = 100;
-  let rule = 'Free cancellation until 2 hours before the start time.';
-  if (b.status === 'pending') {
-    rule = 'The host has not accepted yet, so you get everything back.';
-  } else {
-    const start = bookingStart(b, now);
-    const hoursLeft = start ? (start.getTime() - now.getTime()) / 3_600_000 : Infinity;
-    if (hoursLeft <= 2) {
-      percent = 50;
-      rule = 'It is less than 2 hours before the start time, so half is refunded.';
-    }
-  }
-  return { percent, amountPaisa: Math.round((b.totalCostPaisa * percent) / 100), rule };
+  if (b.status === 'pending') return { percent: 100, amountPaisa: b.totalCostPaisa, rule: 'The host has not accepted yet, so nothing is owed.' };
+  const start = bookingStart(b);
+  const hoursLeft = start ? (start.getTime() - now.getTime()) / 3_600_000 : Infinity;
+  const percent = hoursLeft >= 2 ? 100 : 50;
+  return {
+    percent,
+    amountPaisa: Math.round((b.totalCostPaisa * percent) / 100),
+    rule: percent === 100 ? 'Free cancellation until 2 hours before the start time.' : 'It is less than 2 hours before the start time, so half the estimate stays due under the cancellation policy.',
+  };
 }
 
 /** "+923009876543" → "+92 300 9876543". */

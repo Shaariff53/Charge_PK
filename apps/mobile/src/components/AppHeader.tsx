@@ -1,3 +1,4 @@
+import { useNotifications } from '@/hooks/useNotifications';
 import React from 'react';
 import { Pressable, View } from 'react-native';
 import { useRouter } from 'expo-router';
@@ -14,7 +15,9 @@ export interface AppHeaderProps {
 }
 
 /** Top of every driver and host tab: brand, driver/host mode switch, notifications. */
-export function AppHeader({ title, subtitle, unreadCount = 0, actions }: AppHeaderProps) {
+export function AppHeader({ title, subtitle, unreadCount: extra = 0, actions }: AppHeaderProps) {
+  const { data: notifications } = useNotifications();
+  const unreadCount = Math.max(notifications?.unread ?? 0, extra);
   const t = useTheme();
   const styles = useStyles();
   const router = useRouter();

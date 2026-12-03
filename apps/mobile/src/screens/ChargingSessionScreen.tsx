@@ -4,31 +4,14 @@ import { AppHeader } from '@/components/AppHeader';
 import { formatBookingDate, formatSlot } from '@/features/driver/bookingUtils';
 import { IconTile } from '@/features/driver/parts';
 import { Booking, ChargingSession, formatPaisa } from '@/types';
-import {
-  Badge,
-  Button,
-  Card,
-  Divider,
-  EmptyState,
-  Icon,
-  makeStyles,
-  ProgressBar,
-  Row,
-  Screen,
-  Skeleton,
-  Stack,
-  Text,
-  useConfirm,
-  useTheme,
-  type IconName,
-} from '@/ui';
+import { Badge, Button, Card, Divider, EmptyState, Icon, makeStyles, Row, Screen, Skeleton, Stack, Text, useTheme, type IconName } from '@/ui';
 
 interface ChargingSessionScreenProps {
   session: ChargingSession | null;
   isLoading?: boolean;
-  isStopping?: boolean;
-  /** Called after the driver confirms. Receives the elapsed seconds shown on screen. */
-  onStopSession: (elapsedSeconds: number) => void;
+  isFinishing?: boolean;
+  /** Opens the end-of-session meter reading. */
+  onFinish: () => void;
   onMessageHost?: () => void;
   onOpenBooking?: () => void;
   onFindCharger: () => void;
@@ -40,27 +23,26 @@ interface ChargingSessionScreenProps {
 function formatTimer(totalSecs: number): string {
   const s = Math.max(0, Math.floor(totalSecs));
   const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  const sec = s % 60;
-  const mm = String(m).padStart(2, '0');
-  const ss = String(sec).padStart(2, '0');
+  const mm = String(Math.floor((s % 3600) / 60)).padStart(2, '0');
+  const ss = String(s % 60).padStart(2, '0');
   return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
 }
 
-/** Live charging: a glanceable battery level, energy, power, time and running cost. */
+function formatClock(iso: string): string {
+  const local = new Date(Date.parse(iso) + 5 * 3_600_000);
+  const h = local.getUTCHours();
+  return `${h % 12 === 0 ? 12 : h % 12}:${String(local.getUTCMinutes()).padStart(2, '0')} ${h >= 12 ? 'PM' : 'AM'}`;
+}
+
+/** The session in progress: time plugged in, time left in the booking, the start reading and what is already billed. */
 export const ChargingSessionScreen: React.FC<ChargingSessionScreenProps> = (props) => {
   const { session, isLoading } = props;
   const header = <AppHeader title="Charge" />;
-
   if (isLoading && !session) {
     return (
       <Screen header={header}>
         <Stack gap="lg">
-          <Skeleton height={220} radius={16} />
-          <Row gap="md">
-            <Skeleton height={96} radius={16} style={{ flex: 1 }} />
-            <Skeleton height={96} radius={16} style={{ flex: 1 }} />
-          </Row>
+          <Skeleton height={200} radius={16} />
           <Skeleton height={120} radius={16} />
         </Stack>
       </Screen>
@@ -70,287 +52,102 @@ export const ChargingSessionScreen: React.FC<ChargingSessionScreenProps> = (prop
   return <LiveSession {...props} session={session} header={header} />;
 };
 
-function LiveSession({
-  session,
-  header,
-  isStopping,
-  onStopSession,
-  onMessageHost,
-  onOpenBooking,
-}: ChargingSessionScreenProps & { session: ChargingSession; header: React.ReactNode }) {
+function LiveSession({ session, header, isFinishing, onFinish, onMessageHost, onOpenBooking }: ChargingSessionScreenProps & { session: ChargingSession; header: React.ReactNode }) {
   const t = useTheme();
   const styles = useStyles();
-  const confirm = useConfirm();
-
-  const [paused, setPaused] = useState(session.status === 'paused');
-  const [elapsed, setElapsed] = useState(session.durationSeconds);
-  // While paused, the numbers on screen hold still at the moment of pausing.
-  const [frozen, setFrozen] = useState<ChargingSession | null>(null);
-
-  // Only when a different session starts.
-  const [sessionId, setSessionId] = useState(session.id);
-  if (sessionId !== session.id) {
-    setSessionId(session.id);
-    setElapsed(session.durationSeconds);
-    setPaused(session.status === 'paused');
-  }
-
+  const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    if (paused) return;
-    const timer = setInterval(() => setElapsed((s) => s + 1), 1000);
-    return () => clearInterval(timer);
-  }, [paused]);
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
 
-  const live = paused && frozen ? frozen : session;
-  const energy = live.energyKwh;
-  const battery = Math.min(100, live.batteryPercentage);
-  const costPaisa = Math.round(energy * live.ratePerKwhPaisa);
-  const power = paused ? 0 : live.currentPowerKw;
-  const solarPct = Math.max(0, Math.min(100, Math.round(live.solarPercentage ?? 0)));
-  const gridPct = 100 - solarPct;
-  const solarKwh = (energy * solarPct) / 100;
-  const targetPct = 80;
-
-  const togglePause = () => {
-    setFrozen(paused ? null : session);
-    setPaused((p) => !p);
-  };
-
-  const stop = async () => {
-    const ok = await confirm({
-      title: 'Stop charging?',
-      // Use the latest reading from the charger, not the numbers held on screen while paused.
-      message: `You will pay about ${formatPaisa(Math.round(session.energyKwh * session.ratePerKwhPaisa))} for the ${session.energyKwh.toFixed(1)} kWh delivered so far. Unplug your car after stopping.`,
-      confirmLabel: 'Stop charging',
-      cancelLabel: 'Keep charging',
-      destructive: true,
-      icon: 'stop-circle-outline',
-    });
-    if (ok) onStopSession(elapsed);
-  };
+  const elapsed = (now - Date.parse(session.startedAt)) / 1000;
+  const leftSecs = (Date.parse(session.endAt) - now) / 1000;
+  const over = leftSecs < 0;
+  const graceLeft = leftSecs + 15 * 60;
 
   return (
-    <Screen
-      header={header}
-      footer={
-        <Row gap="sm">
-          <Button
-            title={paused ? 'Resume' : 'Pause'}
-            icon={paused ? 'play' : 'pause'}
-            variant="outline"
-            onPress={togglePause}
-            disabled={isStopping}
-            style={styles.pauseBtn}
-          />
-          <Button title="Stop charging" icon="stop-circle-outline" variant="danger" onPress={stop} loading={isStopping} style={styles.flex} />
-        </Row>
-      }
-    >
-      <Stack gap="lg">
-        {/* Hero: battery level */}
-        <Card variant="elevated" padding="xl">
-          <Stack gap="lg">
-            <Row justify="space-between" gap="md">
-              <Badge
-                label={paused ? 'Paused' : 'Charging'}
-                tone={paused ? 'warning' : 'success'}
-                icon={paused ? 'pause' : 'flash'}
-                size="md"
-              />
-              <Stack align="flex-end" accessible accessibilityLabel={`Elapsed time ${formatTimer(elapsed)}`}>
-                <Text variant="caption" tone="secondary">
-                  Elapsed
-                </Text>
-                <Text variant="title3" tabular>
-                  {formatTimer(elapsed)}
-                </Text>
-              </Stack>
-            </Row>
-
-            <View accessible accessibilityLabel={`Battery ${Math.round(battery)} percent`}>
-              <Text variant="caption" tone="secondary">
-                Battery
+    <Screen header={header}>
+      <Stack gap="xl">
+        <Card variant="elevated">
+          <Stack gap="lg" align="center">
+            <Badge label="Charging" tone="success" dot size="md" />
+            <Text style={styles.hero} tabular accessibilityLabel={`Plugged in for ${formatTimer(elapsed)}`}>
+              {formatTimer(elapsed)}
+            </Text>
+            <Text variant="callout" tone="secondary" align="center">
+              {session.chargerName}
+              {'\n'}
+              {session.vehicleName}
+            </Text>
+            <View style={[styles.pill, over && { backgroundColor: t.colors.warningSoft }]}>
+              <Icon name={over ? 'alert-circle-outline' : 'time-outline'} size="sm" tone={over ? 'warning' : 'secondary'} />
+              <Text variant="label" tone={over ? 'warning' : 'secondary'} tabular>
+                {over
+                  ? graceLeft > 0
+                    ? `Booking ended · ${Math.ceil(graceLeft / 60)} min until overstay`
+                    : 'Overstay is being charged'
+                  : `${formatTimer(leftSecs)} left · until ${formatClock(session.endAt)}`}
               </Text>
-              <Row align="flex-end" gap="xs">
-                <Text variant="display" tabular style={styles.hero}>
-                  {Math.round(battery)}
-                </Text>
-                <Text variant="title2" tone="secondary" style={styles.heroUnit}>
-                  %
-                </Text>
-              </Row>
             </View>
-            <Stack gap="sm">
-              <ProgressBar value={battery / 100} tone="success" height={12} label={`Battery ${Math.round(battery)}%`} />
-              <Row justify="space-between">
-                <Text variant="footnote" tone="secondary" numberOfLines={1} style={styles.flex}>
-                  {session.vehicleName}
-                </Text>
-                <Text variant="footnote" tone="secondary">
-                  {battery >= targetPct ? 'Target reached' : `Target ${targetPct}%`}
-                </Text>
-              </Row>
-            </Stack>
           </Stack>
         </Card>
 
-        {/* Key numbers */}
-        <Row gap="md" align="stretch">
-          <Metric icon="battery-charging-outline" label="Energy delivered" value={energy.toFixed(1)} unit="kWh" />
-          <Metric icon="speedometer-outline" label="Power" value={power.toFixed(1)} unit="kW" />
-        </Row>
-
-        {/* Running cost with the full breakdown */}
-        <Card variant="outlined">
+        <Card variant="filled">
           <Stack gap="md">
-            <Row justify="space-between" align="flex-start" gap="md">
-              <Stack gap="xxs" flex={1}>
-                <Text variant="caption" tone="secondary">
-                  Cost so far
-                </Text>
-                <Text variant="numeric" tabular accessibilityLabel={`Cost so far ${formatPaisa(costPaisa)}`}>
-                  {formatPaisa(costPaisa)}
-                </Text>
-              </Stack>
-              <Badge label="Pay per kWh" icon="shield-checkmark-outline" tone="primary" />
+            <Row justify="space-between">
+              <Text variant="callout" tone="secondary">
+                Meter at start
+              </Text>
+              <Text variant="label" tabular>
+                {session.startMeterKwh} kWh
+              </Text>
+            </Row>
+            <Row justify="space-between">
+              <Text variant="callout" tone="secondary">
+                Bay ({formatPaisa(session.parkingPerHourPaisa)}/h)
+              </Text>
+              <Text variant="label" tabular>
+                {formatPaisa(session.bayPaisa)}
+              </Text>
+            </Row>
+            <Row justify="space-between">
+              <Text variant="callout" tone="secondary">
+                Energy
+              </Text>
+              <Text variant="label" tabular>
+                {formatPaisa(session.ratePerKwhPaisa)} per kWh
+              </Text>
             </Row>
             <Divider />
-            <Row justify="space-between" gap="md">
-              <Text variant="callout" tone="secondary" style={styles.flex}>
-                {energy.toFixed(1)} kWh × {formatPaisa(live.ratePerKwhPaisa)}/kWh
-              </Text>
-              <Text variant="callout" weight="medium" tabular>
-                {formatPaisa(costPaisa)}
-              </Text>
-            </Row>
-            <Text variant="footnote" tone="tertiary">
-              You are charged only for energy delivered, settled when you stop. No other fees.
+            <Text variant="footnote" tone="secondary">
+              This charger does not report live power, so the energy is worked out from the meter when you finish. Expect about {session.estimatedKwh} kWh for your booking.
             </Text>
           </Stack>
         </Card>
 
-        {/* Solar / grid mix */}
-        <Card variant="outlined">
-          <Stack gap="md">
-            <Row justify="space-between" gap="md">
-              <Text variant="bodyStrong" accessibilityRole="header">
-                Energy mix
-              </Text>
-              {solarPct > 0 ? <Badge label={`${solarPct}% solar`} icon="sunny-outline" tone="solar" /> : <Badge label="Grid power" icon="flash-outline" />}
-            </Row>
-            <View
-              style={styles.mixTrack}
-              accessible
-              accessibilityRole="image"
-              accessibilityLabel={`Energy mix: ${solarPct} percent solar, ${gridPct} percent grid`}
-            >
-              {solarPct > 0 ? <View style={[styles.mixSolar, { flex: solarPct }]} /> : null}
-              {gridPct > 0 ? <View style={[styles.mixGrid, { flex: gridPct }]} /> : null}
-            </View>
-            <Row gap="xl" wrap>
-              <Legend color={t.colors.solar} label="Solar" value={`${solarKwh.toFixed(1)} kWh`} />
-              <Legend color={t.colors.borderStrong} label="Grid" value={`${(energy - solarKwh).toFixed(1)} kWh`} />
-            </Row>
-            {session.powerGrid ? (
-              <Text variant="footnote" tone="tertiary">
-                {session.powerGrid}
-              </Text>
-            ) : null}
-          </Stack>
-        </Card>
-
-        {/* Where and with whom */}
-        <Card variant="outlined">
-          <Stack gap="md">
-            <Row gap="md">
-              <IconTile icon="flash-outline" />
-              <Stack flex={1} gap="xxs">
-                <Text variant="bodyStrong" numberOfLines={2}>
-                  {session.chargerName}
-                </Text>
-                <Text variant="footnote" tone="secondary">
-                  Hosted by {session.hostName} · {formatPaisa(session.ratePerKwhPaisa)}/kWh
-                </Text>
-              </Stack>
-            </Row>
-            {onMessageHost || onOpenBooking ? (
-              <Row gap="sm">
-                {onMessageHost ? (
-                  <Button title="Message host" icon="chatbubbles-outline" variant="outline" size="sm" onPress={onMessageHost} style={styles.flex} />
-                ) : null}
-                {onOpenBooking ? (
-                  <Button title="Booking" icon="document-text-outline" variant="outline" size="sm" onPress={onOpenBooking} style={styles.flex} />
-                ) : null}
-              </Row>
-            ) : null}
-          </Stack>
-        </Card>
+        <Stack gap="sm">
+          <Button title="Finish charging" icon="checkmark-circle-outline" size="lg" fullWidth loading={isFinishing} onPress={onFinish} />
+          <Row gap="sm">
+            {onMessageHost ? <Button title="Message host" icon="chatbubble-outline" variant="outline" onPress={onMessageHost} style={styles.flex} /> : null}
+            {onOpenBooking ? <Button title="Booking" icon="receipt-outline" variant="outline" onPress={onOpenBooking} style={styles.flex} /> : null}
+          </Row>
+        </Stack>
       </Stack>
     </Screen>
   );
 }
 
-function Metric({ icon, label, value, unit }: { icon: IconName; label: string; value: string; unit: string }) {
-  const styles = useStyles();
-  return (
-    <Card variant="outlined" style={styles.flex}>
-      <Stack gap="sm" accessible accessibilityLabel={`${label} ${value} ${unit}`}>
-        <Row gap="xs">
-          <Icon name={icon} size="sm" tone="primary" />
-          <Text variant="caption" tone="secondary" numberOfLines={1} style={styles.flex}>
-            {label}
-          </Text>
-        </Row>
-        <Row align="flex-end" gap="xs">
-          <Text variant="title1" tabular>
-            {value}
-          </Text>
-          <Text variant="subhead" tone="secondary" style={styles.metricUnit}>
-            {unit}
-          </Text>
-        </Row>
-      </Stack>
-    </Card>
-  );
-}
-
-function Legend({ color, label, value }: { color: string; label: string; value: string }) {
-  return (
-    <Row gap="sm">
-      <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: color }} />
-      <Text variant="footnote" tone="secondary">
-        {label}
-      </Text>
-      <Text variant="footnote" weight="semibold" tabular>
-        {value}
-      </Text>
-    </Row>
-  );
-}
-
-function NoSession({
-  header,
-  onFindCharger,
-  nextBooking,
-  onOpenNextBooking,
-}: ChargingSessionScreenProps & { header: React.ReactNode }) {
+function NoSession({ header, onFindCharger, nextBooking, onOpenNextBooking }: ChargingSessionScreenProps & { header: React.ReactNode }) {
   const steps: { icon: IconName; title: string; text: string }[] = [
     { icon: 'search-outline', title: 'Book a charger', text: 'Pick a charger and a time that suits you.' },
-    { icon: 'checkmark-circle-outline', title: 'Get confirmed', text: 'The host accepts and you get the address and gate code.' },
-    { icon: 'flash-outline', title: 'Plug in and start', text: 'Open the booking and tap Start charging. Follow it live here.' },
+    { icon: 'checkmark-circle-outline', title: 'Get confirmed', text: 'The host accepts and you get the address and access details.' },
+    { icon: 'speedometer-outline', title: 'Plug in and enter the meter', text: 'Open the booking, tap Start charging and enter the charger’s kWh reading. Enter it again when you finish.' },
   ];
   return (
     <Screen header={header}>
       <Stack gap="xl">
-        <EmptyState
-          icon="flash-outline"
-          title="Nothing charging right now"
-          message="When you start a session, your battery level, energy and cost update here live."
-          actionLabel="Find a charger"
-          onAction={onFindCharger}
-          compact
-        />
-
+        <EmptyState icon="flash-outline" title="Nothing charging right now" message="When you start a session, your time and bill show here." actionLabel="Find a charger" onAction={onFindCharger} compact />
         {nextBooking ? (
           <Card variant="elevated" onPress={onOpenNextBooking} accessibilityLabel={`Next booking at ${nextBooking.chargerName}. Open to start charging.`}>
             <Row gap="md">
@@ -370,7 +167,6 @@ function NoSession({
             </Row>
           </Card>
         ) : null}
-
         <Card variant="outlined">
           <Stack gap="lg">
             <Text variant="bodyStrong" accessibilityRole="header">
@@ -396,11 +192,6 @@ function NoSession({
 
 const useStyles = makeStyles((t) => ({
   flex: { flex: 1 },
-  pauseBtn: { minWidth: 120 },
-  hero: { fontSize: 64, lineHeight: 68, letterSpacing: -1.5, color: t.colors.text },
-  heroUnit: { marginBottom: t.space.sm },
-  metricUnit: { marginBottom: 5 },
-  mixTrack: { flexDirection: 'row', height: 12, borderRadius: 6, overflow: 'hidden', backgroundColor: t.colors.surfaceMuted, gap: 2 },
-  mixSolar: { backgroundColor: t.colors.solar },
-  mixGrid: { backgroundColor: t.colors.borderStrong },
+  hero: { fontSize: 56, lineHeight: 62, letterSpacing: -1.5, color: t.colors.text, fontFamily: t.font('bold') },
+  pill: { flexDirection: 'row', alignItems: 'center', gap: t.space.xs, paddingHorizontal: t.space.md, paddingVertical: t.space.xs, borderRadius: t.radius.full, backgroundColor: t.colors.surfaceMuted },
 }));

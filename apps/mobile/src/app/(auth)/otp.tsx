@@ -4,7 +4,6 @@ import { useRouter } from 'expo-router';
 import { useTranslation } from '@/locales/i18n';
 import { authRepository } from '@/services';
 import { useAppStore } from '@/store/appStore';
-import { isApiService, isDevOtpAllowed } from '@/config/env';
 import { Button, Card, Icon, OtpInput, Row, Screen, Stack, Text, TopBar } from '@/ui';
 import { AuthHeader } from '@/features/auth/AuthHeader';
 import { InlineMessage } from '@/features/auth/InlineMessage';
@@ -24,8 +23,8 @@ export default function OtpScreen() {
   const setHasCompletedOnboarding = useAppStore((state) => state.setHasCompletedOnboarding);
 
   const phone = tempAuth?.phone || '';
-  const showMockDevCode = isDevOtpAllowed();
-  const showApiDevHint = __DEV__ && isApiService('auth');
+  // In development the API prints codes to its log instead of sending an SMS.
+  const showApiDevHint = __DEV__;
 
   const [code, setCode] = useState('');
   const [secondsLeft, setSecondsLeft] = useState(RESEND_SECONDS);
@@ -169,22 +168,6 @@ export default function OtpScreen() {
               />
             )}
           </Row>
-          {showMockDevCode ? (
-            <Card variant="filled" padding="md">
-              <Row gap="md">
-                <Icon name="flask-outline" size="md" tone="secondary" />
-                <Stack flex={1} gap="xxs">
-                  <Text variant="subhead" weight="semibold">
-                    Demo mode
-                  </Text>
-                  <Text variant="footnote" tone="secondary">
-                    The code is 123456.
-                  </Text>
-                </Stack>
-                <Button title="Fill it in" variant="secondary" size="sm" onPress={() => handleChange('123456')} />
-              </Row>
-            </Card>
-          ) : null}
           {showApiDevHint ? (
             <Card variant="filled" padding="md">
               <Row gap="md" align="flex-start">

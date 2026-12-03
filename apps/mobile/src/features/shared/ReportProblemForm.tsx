@@ -1,13 +1,13 @@
 import React, { useState } from 'react';
 import { View } from 'react-native';
-import { useCreateDispute } from '@/hooks/useDisputes';
+import { useContactSupport } from '@/hooks/useDisputes';
 import { useAppStore } from '@/store/appStore';
 import type { DisputeReason } from '@/types';
 import { AppHaptics } from '@/utils/haptics';
 import { formatPhone } from './format';
 import { Badge, Button, Card, Icon, Select, Stack, Text, TextField, useTheme, useToast, type SelectOption } from '@/ui';
 
-/** Topics shown in the form. Account deletion is filed as an "other" ticket until a deletion API exists. */
+/** Topics shown in the form, including account deletion (handled by the support team). */
 export type ReportTopic = DisputeReason | 'account_deletion';
 
 const TOPICS: SelectOption<ReportTopic>[] = [
@@ -34,7 +34,7 @@ export function ReportProblemForm({ initialTopic = null, initialDetails = '', bo
   const t = useTheme();
   const toast = useToast();
   const user = useAppStore((s) => s.user);
-  const createDispute = useCreateDispute();
+  const contactSupport = useContactSupport();
   const phone = formatPhone(user?.phone);
 
   const [topic, setTopic] = useState<ReportTopic | null>(initialTopic);
@@ -52,16 +52,9 @@ export function ReportProblemForm({ initialTopic = null, initialDetails = '', bo
       return;
     }
     try {
-      const isDeletion = topic === 'account_deletion';
-      const res = await createDispute.mutateAsync({
-        bookingId,
-        reason: isDeletion ? 'other' : topic,
-        description: isDeletion ? `[Account deletion request] ${details.trim()}` : details.trim(),
-        photos: [],
-        contactPhone: user?.phone ?? '',
-      });
+      const res = await contactSupport.mutateAsync({ topic, details: details.trim(), bookingId });
       AppHaptics.success();
-      setTicketId(res.id);
+      setTicketId(res.reference);
       toast({ message: 'Report sent to our support team', tone: 'success' });
     } catch {
       AppHaptics.error();
@@ -129,7 +122,7 @@ export function ReportProblemForm({ initialTopic = null, initialDetails = '', bo
           error={errors.details}
           helper={phone ? `We will reply by call or SMS on ${phone}.` : undefined}
         />
-        <Button title="Send report" icon="send-outline" onPress={submit} loading={createDispute.isPending} fullWidth />
+        <Button title="Send report" icon="send-outline" onPress={submit} loading={contactSupport.isPending} fullWidth />
       </Stack>
     </Card>
   );

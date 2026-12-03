@@ -2,7 +2,6 @@ import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { UserProfile, UserRole } from '@/types';
-import { isApiService } from '@/config/env';
 
 export type ThemePreference = 'system' | 'light' | 'dark';
 
@@ -48,35 +47,17 @@ interface AppState {
   logout: () => void;
 }
 
-const SEED_USER: UserProfile = {
-  id: 'usr-901',
-  name: 'Hamza Khan',
-  email: 'hamza@charge.pk',
-  phone: '+923009876543',
-  avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=160&auto=format&fit=crop',
-  city: 'Lahore',
-  roles: ['driver', 'host'],
-  activeRole: 'driver',
-  raastId: 'hamza.khan@meezan',
-  bankIban: 'PK89MEZN00098765432101',
-  bankTitle: 'Hamza Khan',
-  createdAt: '2026-01-15T10:00:00.000Z',
-};
-
-// The demo account only exists in mock mode. With real login, nobody is signed in by default.
-const useMockAuth = !isApiService('auth');
-
 export const useAppStore = create<AppState>()(
   persist(
     (set, get) => ({
-      user: useMockAuth ? SEED_USER : null,
-      isSignedIn: useMockAuth,
+      user: null,
+      isSignedIn: false,
       sessionReady: false,
       activeRole: 'driver',
       language: 'en',
       themePreference: 'system',
       hasCompletedOnboarding: true,
-      favorites: ['charger-1', 'charger-m2-1'],
+      favorites: [],
       activeSessionId: null,
       tempAuth: null,
 

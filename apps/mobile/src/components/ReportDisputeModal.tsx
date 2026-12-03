@@ -1,16 +1,14 @@
 import React, { useState } from 'react';
-import { phoneDigits } from '@/features/driver/bookingUtils';
 import { useCreateDispute } from '@/hooks/useDisputes';
 import { useAppStore } from '@/store/appStore';
 import { DisputeReason } from '@/types';
-import { Button, Card, Icon, PhoneField, Row, Select, Sheet, Text, TextField, useToast, type SelectOption } from '@/ui';
+import { Button, Card, Icon, Row, Select, Sheet, Text, TextField, useToast, type SelectOption } from '@/ui';
 import { AppHaptics } from '@/utils/haptics';
 
 interface ReportDisputeModalProps {
   visible: boolean;
   onClose: () => void;
-  bookingId?: string;
-  chargerId?: string;
+  bookingId: string;
   stationName?: string;
 }
 
@@ -25,15 +23,14 @@ const REASONS: SelectOption<DisputeReason>[] = [
 ];
 
 /** "Report a problem" for a booking or station, in a bottom sheet. */
-export const ReportDisputeModal: React.FC<ReportDisputeModalProps> = ({ visible, onClose, bookingId, chargerId, stationName }) => {
+export const ReportDisputeModal: React.FC<ReportDisputeModalProps> = ({ visible, onClose, bookingId, stationName }) => {
   const toast = useToast();
   const user = useAppStore((s) => s.user);
   const createDispute = useCreateDispute();
 
   const [reason, setReason] = useState<DisputeReason | null>(null);
   const [description, setDescription] = useState('');
-  const [phone, setPhone] = useState(phoneDigits(user?.phone));
-  const [errors, setErrors] = useState<{ reason?: string; description?: string; phone?: string }>({});
+  const [errors, setErrors] = useState<{ reason?: string; description?: string }>({});
 
   // Start fresh each time the sheet opens (and if the account's phone number changes while it is open).
   const accountPhone = user?.phone;
@@ -43,7 +40,6 @@ export const ReportDisputeModal: React.FC<ReportDisputeModalProps> = ({ visible,
     if (visible) {
       setReason(null);
       setDescription('');
-      setPhone(phoneDigits(accountPhone));
       setErrors({});
     }
   }
@@ -52,25 +48,17 @@ export const ReportDisputeModal: React.FC<ReportDisputeModalProps> = ({ visible,
     const next: typeof errors = {};
     if (!reason) next.reason = 'Choose what went wrong.';
     if (description.trim().length < 10) next.description = 'Tell us a little more (at least 10 characters).';
-    if (phone.length !== 10) next.phone = 'Enter a 10-digit mobile number, e.g. 300 1234567.';
     setErrors(next);
     if (Object.keys(next).length > 0 || !reason) return;
 
     try {
-      const res = await createDispute.mutateAsync({
-        bookingId,
-        chargerId,
-        reason,
-        description: description.trim(),
-        photos: [],
-        contactPhone: `+92${phone}`,
-      });
+      await createDispute.mutateAsync({ bookingId, reason, description: description.trim() });
       AppHaptics.success();
-      toast({ message: `Report ${res.id} sent. Our support team will get back to you within 2 hours.`, tone: 'success', duration: 4500 });
+      toast({ message: 'Report sent. Our support team will reply within 24 hours.', tone: 'success', duration: 4500 });
       onClose();
-    } catch {
+    } catch (err: unknown) {
       AppHaptics.error();
-      toast({ message: 'Could not send your report. Check your connection and try again.', tone: 'danger' });
+      toast({ message: err instanceof Error ? err.message : 'Could not send your report. Check your connection and try again.', tone: 'danger' });
     }
   };
 
@@ -105,20 +93,11 @@ export const ReportDisputeModal: React.FC<ReportDisputeModalProps> = ({ visible,
         maxLength={1000}
         error={errors.description}
       />
-      <PhoneField
-        label="Number we can reach you on"
-        value={phone}
-        onChangeDigits={(v) => {
-          setPhone(v);
-          if (errors.phone) setErrors((e) => ({ ...e, phone: undefined }));
-        }}
-        error={errors.phone}
-      />
       <Card variant="filled" padding="md">
         <Row gap="sm" align="flex-start">
           <Icon name="shield-checkmark-outline" size="md" tone="success" />
           <Text variant="footnote" tone="secondary" style={{ flex: 1 }}>
-            Your payment is protected. It is only released to the host once the session ends without an open report.
+            Our team reviews every report and replies within 24 hours. We may ask the host for their side.
           </Text>
         </Row>
       </Card>
