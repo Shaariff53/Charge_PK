@@ -7,6 +7,7 @@ import { authSessions, users } from '../../db/schema';
 import { Errors, parse } from '../../lib/errors';
 import { requireAuth } from '../../plugins/authenticate';
 import { writeAudit } from '../audit/audit';
+import { assertOwnFiles, fileUrl } from '../files/files.routes';
 import type { TokenService } from '../auth/token.service';
 import { toUserProfileDto } from './users.dto';
 
@@ -35,9 +36,11 @@ export async function userRoutes(app: FastifyInstance, { db, tokens, authenticat
 
   app.patch('/v1/me', async (req) => {
     const { userId } = requireAuth(req);
-    const body = parse(UpdateProfileBody, req.body);
+    const { avatarFileId, ...body } = parse(UpdateProfileBody, req.body);
     await loadActiveUser(userId);
-    const [updated] = await db.update(users).set(body).where(eq(users.id, userId)).returning();
+    if (avatarFileId) await assertOwnFiles(db, userId, [avatarFileId], 'avatar');
+    const set = avatarFileId === undefined ? body : { ...body, avatarUrl: avatarFileId ? fileUrl(avatarFileId) : null };
+    const [updated] = await db.update(users).set(set).where(eq(users.id, userId)).returning();
     if (!updated) throw Errors.unauthorized();
     await writeAudit(
       db,
@@ -45,7 +48,7 @@ export async function userRoutes(app: FastifyInstance, { db, tokens, authenticat
         actor: { type: 'user', id: userId },
         action: 'user.profile_updated',
         target: { type: 'user', id: userId },
-        metadata: { fields: Object.keys(body) },
+        metadata: { fields: Object.keys(set) },
       },
       req
     );

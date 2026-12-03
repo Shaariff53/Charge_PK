@@ -8,10 +8,18 @@ import type { ApiError } from '@charge-pk/shared';
 import type { Config } from './config';
 import type { Database } from './db/client';
 import { AppError } from './lib/errors';
+import { adminChargerRoutes } from './modules/admin/admin-chargers.routes';
 import { authRoutes } from './modules/auth/auth.routes';
 import { OtpService } from './modules/auth/otp.service';
 import { ConsoleSmsProvider, type SmsProvider } from './modules/auth/sms';
 import { TokenService } from './modules/auth/token.service';
+import { bookingRoutes } from './modules/bookings/bookings.routes';
+import { chargerRoutes } from './modules/chargers/chargers.routes';
+import { disputeRoutes } from './modules/disputes/disputes.routes';
+import { fileRoutes } from './modules/files/files.routes';
+import { notificationRoutes } from './modules/notifications/notifications';
+import { payoutRoutes } from './modules/payouts/payouts.routes';
+import { vehicleRoutes } from './modules/vehicles/vehicles.routes';
 import { healthRoutes } from './modules/health/health.routes';
 import { userRoutes } from './modules/users/users.routes';
 import { makeAuthenticate } from './plugins/authenticate';
@@ -115,6 +123,14 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   await app.register(healthRoutes, { db, redis });
   await app.register(authRoutes, { db, otp, tokens, authenticate });
   await app.register(userRoutes, { db, tokens, authenticate });
+  await app.register(chargerRoutes, { db, redis, authenticate });
+  await app.register(adminChargerRoutes, { db, authenticate });
+  await app.register(fileRoutes, { db, redis, authenticate });
+  await app.register(vehicleRoutes, { db, authenticate });
+  await app.register(bookingRoutes, { db, authenticate });
+  await app.register(disputeRoutes, { db, redis, authenticate });
+  await app.register(notificationRoutes, { db, authenticate });
+  await app.register(payoutRoutes, { db, config, authenticate });
 
   return app;
 }

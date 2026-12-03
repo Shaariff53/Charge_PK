@@ -8,7 +8,7 @@
     "node": ">=22.13"
   },
   "scripts": {
-    "dev": "tsx watch --env-file=.env src/main.ts",
+    "dev": "node --watch --import tsx --env-file=.env src/main.ts",
     "build": "node scripts/build.mjs",
     "start": "node --enable-source-maps dist/main.js",
     "typecheck": "tsc --noEmit",
@@ -16,7 +16,9 @@
     "test:watch": "vitest",
     "keys:generate": "tsx scripts/generate-keys.ts",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "tsx --env-file=.env src/db/migrate.ts"
+    "db:migrate": "tsx --env-file=.env src/db/migrate.ts",
+    "db:seed": "tsx --env-file=.env scripts/seed-demo.ts",
+    "staff:grant": "tsx --env-file=.env scripts/grant-staff.ts"
   },
   "dependencies": {
     "@charge-pk/shared": "*",

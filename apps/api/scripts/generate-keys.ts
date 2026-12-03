@@ -15,3 +15,4 @@ const date = new Date().toISOString().slice(0, 10).replaceAll('-', '');
 console.log(`JWT_PRIVATE_KEY=${Buffer.from(pem).toString('base64')}`);
 console.log(`JWT_KEY_ID=k${date}-${randomBytes(3).toString('hex')}`);
 console.log(`OTP_HMAC_SECRET=${randomBytes(48).toString('base64url')}`);
+console.log(`DATA_ENCRYPTION_KEY=${randomBytes(32).toString('base64')}`);

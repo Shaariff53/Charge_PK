@@ -18,5 +18,6 @@ export const TEST_ENV: Record<string, string> = {
   JWT_PRIVATE_KEY: Buffer.from(TEST_PRIVATE_KEY_PEM).toString('base64'),
   JWT_KEY_ID: 'test-key-1',
   OTP_HMAC_SECRET: randomBytes(32).toString('hex'),
+  DATA_ENCRYPTION_KEY: randomBytes(32).toString('base64'),
   CORS_ORIGINS: 'http://localhost:8081',
 };

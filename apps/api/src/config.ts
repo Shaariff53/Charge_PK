@@ -45,6 +45,10 @@ const EnvSchema = z
     MAX_SESSIONS_PER_USER: z.coerce.number().int().min(1).max(50).default(10),
 
     OTP_HMAC_SECRET: z.string().min(32, 'OTP_HMAC_SECRET must be at least 32 characters'),
+    /** 32 random bytes, base64. Encrypts sensitive fields at rest (hosts' payout account numbers). */
+    DATA_ENCRYPTION_KEY: z
+      .string()
+      .refine((v) => Buffer.from(v, 'base64').length === 32, 'DATA_ENCRYPTION_KEY must be 32 bytes, base64 (npm run keys:generate)'),
     OTP_TTL_SECONDS: z.coerce.number().int().min(60).max(900).default(300),
     OTP_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(10).default(5),
     OTP_RESEND_COOLDOWN_SECONDS: z.coerce.number().int().min(10).max(600).default(60),

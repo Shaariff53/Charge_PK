@@ -15,6 +15,48 @@
       "when": 1795973714748,
       "tag": "0001_security_hardening",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796093838476,
+      "tag": "0002_chargers",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796093853075,
+      "tag": "0003_chargers_hardening",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796096247640,
+      "tag": "0004_marketplace",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796096250984,
+      "tag": "0005_marketplace_rules",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796097380914,
+      "tag": "0006_listing_reports",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796097741540,
+      "tag": "0007_support_requests",
+      "breakpoints": true
     }
   ]
 }

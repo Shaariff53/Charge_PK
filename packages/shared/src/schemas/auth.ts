@@ -85,6 +85,8 @@ export const UpdateProfileBody = z
     email: z.email().max(254).nullable(),
     city: z.string().trim().min(2).max(60).nullable(),
     language: Language,
+    /** An uploaded file (purpose avatar), or null to remove the photo. */
+    avatarFileId: z.uuid().nullable(),
   })
   .partial()
   .refine((body) => Object.keys(body).length > 0, 'Nothing to update');
